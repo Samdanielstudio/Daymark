@@ -1,0 +1,86 @@
+/** Central state: one immutable Data object, persisted after every change. */
+import { useSyncExternalStore } from 'react';
+import { isCloudConfigured, pullFromCloud, pushToCloud, scheduleCloudPush } from './cloud';
+import { openDb, readAll, writeDiff } from './db';
+import { seedData } from './defaults';
+import { missingItems } from './engine';
+import { emptyData, SCHEMA_VERSION, type Data, type Table } from './types';
+
+export interface State { data: Data; ready: boolean; persistent: boolean; error: string }
+let state: State = { data: emptyData(), ready: false, persistent: true, error: '' };
+const listeners = new Set<() => void>();
+const set = (p: Partial<State>) => { state = { ...state, ...p }; listeners.forEach(f => f()); };
+let queue: Promise<unknown> = Promise.resolve();
+const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('life-os') : null;
+
+export const getData = () => state.data;
+export const useStore = () => useSyncExternalStore((f: () => void) => { listeners.add(f); return () => listeners.delete(f); }, () => state);
+
+function persist(prev: Data, next: Data) {
+  if (!state.persistent) return;
+  queue = queue.then(() => writeDiff(prev, next, SCHEMA_VERSION))
+    .then(() => {
+      channel?.postMessage('changed');
+      if (state.error) set({ error: '' });
+      scheduleCloudPush(getData);
+    })
+    .catch(e => set({ error: `Your last change could not be saved (${e?.name || 'storage error'}). Export a backup now.` }));
+}
+/** Resolves when every queued write has reached the database. */
+export const flushed = () => queue;
+
+export function update(fn: (d: Data) => Data) {
+  const prev = state.data;
+  let next = fn(prev);
+  if (next === prev) return;
+  if (next.series !== prev.series) {
+    const extra = missingItems(next);
+    if (extra.length) next = { ...next, items: [...next.items, ...extra] };
+  }
+  set({ data: next });
+  persist(prev, next);
+}
+
+export const put = <K extends Table>(d: Data, table: K, ...records: Data[K][number][]): Data => {
+  const map = new Map<string, any>((d[table] as any[]).map(x => [x.id, x]));
+  for (const r of records) map.set(r.id, r);
+  return { ...d, [table]: [...map.values()] };
+};
+export const remove = <K extends Table>(d: Data, table: K, match: (x: Data[K][number]) => boolean): Data => {
+  const rows = d[table] as Data[K][number][];
+  const kept = rows.filter(x => !match(x));
+  return kept.length === rows.length ? d : { ...d, [table]: kept };
+};
+
+export const generate = () => update(d => {
+  const extra = missingItems(d);
+  return extra.length ? { ...d, items: [...d.items, ...extra] } : d;
+});
+
+export async function init() {
+  try {
+    await openDb();
+    const { data, initialised } = await readAll();
+    if (initialised) set({ data, ready: true });
+    else {
+      set({ data: seedData(), ready: true });
+      persist(emptyData(), state.data);
+    }
+    navigator.storage?.persist?.().catch(() => {});
+  } catch {
+    set({ data: seedData(), ready: true, persistent: false });
+  }
+  generate();
+  if (isCloudConfigured()) pullFromCloud().catch(() => {});
+  channel?.addEventListener('message', () => {
+    queue = queue.then(async () => set({ data: (await readAll()).data })).catch(() => {});
+  });
+  window.addEventListener('online', () => { if (isCloudConfigured()) pushToCloud(getData()); });
+  // a tab left open past midnight still gets the new day's occurrences
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      generate(); set({});
+      if (isCloudConfigured()) pullFromCloud().catch(() => {});
+    }
+  });
+}
