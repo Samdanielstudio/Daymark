@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { LuArchive, LuBell, LuCalendarDays, LuCar, LuEllipsis, LuLayoutDashboard, LuLayoutGrid, LuListChecks, LuPlus, LuRepeat, LuSearch, LuSettings, LuWallet } from 'react-icons/lu';
+import { LuArchive, LuBell, LuCalendarDays, LuCar, LuEllipsis, LuLandmark, LuLayoutDashboard, LuLayoutGrid, LuListChecks, LuPlus, LuRepeat, LuSearch, LuSettings, LuWallet } from 'react-icons/lu';
 import { monthOf, today } from './core/dates';
 import { isCloudConfigured, useCloudStatus } from './core/cloud';
 import { monthStats } from './core/engine';
@@ -9,6 +9,7 @@ import { useStore } from './core/store';
 import { Archive } from './pages/Archive';
 import { Calendar } from './pages/Calendar';
 import { Dashboard } from './pages/Dashboard';
+import { Debts } from './pages/Debts';
 import { Money } from './pages/Money';
 import { Search } from './pages/Search';
 import { Settings } from './pages/Settings';
@@ -24,6 +25,7 @@ const MODULES = [
   { id: 'home', label: 'Dashboard', short: 'Home', icon: LuLayoutDashboard, page: Dashboard, monthly: true },
   { id: 'tasks', label: 'Home & personal', short: 'Tasks', icon: LuListChecks, page: Tasks, monthly: true },
   { id: 'money', label: 'Finance', short: 'Finance', icon: LuWallet, page: Money, monthly: true },
+  { id: 'debts', label: 'Debt & loans', short: 'Debts', icon: LuLandmark, page: Debts, monthly: false },
   { id: 'vehicles', label: 'Vehicles', icon: LuCar, page: Vehicles, monthly: true },
   { id: 'subs', label: 'Subscriptions', icon: LuRepeat, page: Subscriptions, monthly: true },
   { id: 'calendar', label: 'Calendar', short: 'Cal', icon: LuCalendarDays, page: Calendar, monthly: true },

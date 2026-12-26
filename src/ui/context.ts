@@ -12,6 +12,10 @@ export type Dialog =
   | { kind: 'reminder'; vehicleId?: string; id?: string }
   | { kind: 'category'; categoryKind: string; id?: string }
   | { kind: 'activity'; categoryId?: string; id?: string }
+  | { kind: 'odometer'; vehicleId?: string; id?: string }
+  | { kind: 'puc'; vehicleId?: string; id?: string }
+  | { kind: 'debt'; id?: string }
+  | { kind: 'repayment'; debtId?: string; id?: string }
   | { kind: 'profile' };
 
 export interface Confirm { title: string; body: string; actions: { label: string; danger?: boolean; run: () => void }[]; typed?: string }

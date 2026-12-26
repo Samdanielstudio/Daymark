@@ -55,6 +55,24 @@ export function dueAlerts(data: Data, now = new Date()): Alert[] {
       detail: km <= 500 ? (km <= 0 ? `Overdue by ${-km} km` : `Due in ${km} km`) : days < 0 ? `Overdue by ${-days} days` : days === 0 ? 'Due today' : `Due in ${days} days`,
     });
   }
+  for (const p of data.pucCerts) {
+    const days = diffDays(t, p.expiryDate);
+    if (days > 30) continue;
+    const v = data.vehicles.find(x => x.id === p.vehicleId);
+    out.push({
+      key: `puc-${p.id}`, title: `${v?.name ?? 'Vehicle'}: PUC Certificate`, date: p.expiryDate, route: 'vehicles',
+      detail: days < 0 ? `Expired ${-days} day${-days === 1 ? '' : 's'} ago` : days === 0 ? 'Expires today' : `Expires in ${days} day${days === 1 ? '' : 's'}`,
+    });
+  }
+  for (const d of data.debts) {
+    if (d.status !== 'active' || !d.nextDueDate) continue;
+    const days = diffDays(t, d.nextDueDate);
+    if (days > 7) continue;
+    out.push({
+      key: `debt-${d.id}`, title: `Debt: ${d.name}`, date: d.nextDueDate, route: 'debts',
+      detail: days < 0 ? `Overdue by ${-days} day${-days === 1 ? '' : 's'}` : days === 0 ? 'Repayment due today' : `Repayment due in ${days} day${days === 1 ? '' : 's'}`,
+    });
+  }
   return out.sort((a, b) => a.date.localeCompare(b.date));
 }
 

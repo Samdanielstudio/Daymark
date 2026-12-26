@@ -8,7 +8,15 @@ export const makeBackup = (settings: object, data: Data = getData()) =>
   JSON.stringify({ app: 'life-os', schemaVersion: SCHEMA_VERSION, exportedAt: new Date().toISOString(), settings, data }, null, 2);
 
 /** Add a step here whenever SCHEMA_VERSION rises: migrations[1] turns v1 data into v2. */
-const migrations: Record<number, (d: any) => any> = {};
+const migrations: Record<number, (d: any) => any> = {
+  1: (d: any) => ({
+    ...d,
+    odometerLogs: d.odometerLogs ?? [],
+    pucCerts: d.pucCerts ?? [],
+    debts: d.debts ?? [],
+    repayments: d.repayments ?? [],
+  }),
+};
 
 type Check = 'str' | 'num' | 'date' | 'date?' | 'bool' | 'obj' | string[];
 const DETAILS: Record<string, Check> = { title: 'str', categoryId: 'str', priority: ['low', 'medium', 'high'], amount: 'num', description: 'str', notes: 'str' };
@@ -21,6 +29,14 @@ const SHAPE: Record<keyof Data, Record<string, Check>> = {
   vehicles: { name: 'str', reg: 'str', odometer: 'num', purchaseDate: 'date?' },
   logs: { vehicleId: 'str', typeId: 'str', date: 'date', cost: 'num', odometer: 'num' },
   reminders: { vehicleId: 'str', typeId: 'str', dueDate: 'date?', dueKm: 'num', status: ['open', 'done'] },
+  odometerLogs: { vehicleId: 'str', date: 'date', odometer: 'num' },
+  pucCerts: { vehicleId: 'str', certNumber: 'str', issueDate: 'date', expiryDate: 'date' },
+  debts: {
+    name: 'str', lender: 'str', originalAmount: 'num', currentBalance: 'num', interestRate: 'num',
+    interestType: ['interest-bearing', 'interest-free'], category: ['personal', 'bank', 'family', 'other'],
+    borrowingDate: 'date', startDate: 'date', monthlyAmount: 'num', nextDueDate: 'date', status: ['active', 'paid'],
+  },
+  repayments: { debtId: 'str', date: 'date', amount: 'num', principal: 'num', interest: 'num' },
 };
 const ok = (v: unknown, c: Check) => Array.isArray(c) ? c.includes(v as string)
   : c === 'str' ? typeof v === 'string' : c === 'num' ? Number.isFinite(v) : c === 'bool' ? typeof v === 'boolean'

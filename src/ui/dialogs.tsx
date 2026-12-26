@@ -1,6 +1,6 @@
 /** All create/edit forms, and the "Add anything" chooser. */
 import { useState } from 'react';
-import { LuArrowDownLeft, LuArrowUpRight, LuBell, LuCar, LuListChecks, LuReceipt, LuRepeat, LuTag, LuWrench, LuZap } from 'react-icons/lu';
+import { LuArrowDownLeft, LuArrowUpRight, LuBell, LuCar, LuLandmark, LuListChecks, LuReceipt, LuRepeat, LuTag, LuWrench, LuZap } from 'react-icons/lu';
 import * as A from '../core/actions';
 import { today, fmtDate } from '../core/dates';
 import { makeItem } from '../core/engine';
@@ -173,12 +173,19 @@ function VehicleDialog({ id, data, onClose }: { id?: string; data: Data; onClose
   const ui = useUI();
   const v = data.vehicles.find(x => x.id === id);
   return <FormModal title={v ? 'Edit vehicle' : 'New vehicle'} onClose={onClose}
-    initial={v ?? { name: '', reg: '', type: '', purchaseDate: '', odometer: '', notes: '' }}
-    fields={[{ key: 'name', label: 'Vehicle name', required: true }, { key: 'reg', label: 'Registration number', half: true },
-      { key: 'type', label: 'Vehicle type', half: true, placeholder: 'Car, scooter, bike…' }, { key: 'purchaseDate', label: 'Purchase date', type: 'date', half: true },
-      { key: 'odometer', label: 'Odometer (km)', type: 'number', half: true }, { key: 'notes', label: 'Notes', type: 'textarea' }]}
+    initial={v ?? { name: '', reg: '', manufacturer: '', model: '', type: '', purchaseDate: '', odometer: '', notes: '' }}
+    fields={[
+      { key: 'name', label: 'Vehicle name', required: true },
+      { key: 'reg', label: 'Registration number', half: true },
+      { key: 'manufacturer', label: 'Manufacturer', half: true, placeholder: 'Honda, Hyundai…' },
+      { key: 'model', label: 'Model', half: true, placeholder: 'City, Activa…' },
+      { key: 'type', label: 'Vehicle type', half: true, placeholder: 'Car, scooter, bike…' },
+      { key: 'purchaseDate', label: 'Purchase date', type: 'date', half: true },
+      { key: 'odometer', label: 'Odometer (km)', type: 'number', half: true },
+      { key: 'notes', label: 'Notes', type: 'textarea' },
+    ]}
     onSave={(x: any) => { A.saveVehicle({ ...x, id: v?.id ?? A.uid(), name: x.name.trim(), odometer: num(x.odometer) }); ui.toast('Vehicle saved'); ui.go('vehicles'); }}
-    extra={v && <Button variant="danger" onClick={() => ask(ui, `Delete ${v.name}?`, 'Its maintenance records and reminders will be removed. Money already spent stays in Finance.', () => { A.deleteVehicle(v.id); onClose(); })}>Delete</Button>} />;
+    extra={v && <Button variant="danger" onClick={() => ask(ui, `Delete ${v.name}?`, 'Its maintenance records, odometer logs, PUC certs and reminders will be removed. Money already spent stays in Finance.', () => { A.deleteVehicle(v.id); onClose(); })}>Delete</Button>} />;
 }
 
 function NeedVehicle({ onClose }: { onClose: () => void }) {
@@ -193,16 +200,21 @@ function LogDialog({ d, data, onClose }: { d: Extract<Dialog, { kind: 'log' }>; 
   const rem = data.reminders.find(r => r.id === d.reminderId);
   if (!data.vehicles.length) return <NeedVehicle onClose={onClose} />;
   const vehicleId = log?.vehicleId ?? rem?.vehicleId ?? d.vehicleId ?? data.vehicles[0].id;
-  const initial = log ? { ...log, odometer: log.odometer || '', litres: log.litres || '' }
-    : { vehicleId, typeId: rem?.typeId ?? cats(data, 'service')[0]?.id ?? '', date: today(), odometer: data.vehicles.find(v => v.id === vehicleId)?.odometer || '', cost: '', litres: '', vendor: '', notes: '' };
+  const initial = log ? { ...log, odometer: log.odometer || '', litres: log.litres || '', description: log.description || '' }
+    : { vehicleId, typeId: rem?.typeId ?? cats(data, 'service')[0]?.id ?? '', date: today(), odometer: data.vehicles.find(v => v.id === vehicleId)?.odometer || '', cost: '', litres: '', vendor: '', description: '', notes: '' };
   const isFuel = (v: any) => catName(data, v.typeId).toLowerCase().includes('fuel');
   return <FormModal title={log ? 'Edit record' : 'Log service or fuel'} onClose={onClose} initial={initial}
     fields={[
       { key: 'vehicleId', label: 'Vehicle', type: 'select', half: true, options: data.vehicles.map(v => [v.id, v.name]) },
-      catField(data, 'typeId', 'Type', 'service', log?.typeId),
-      { key: 'date', label: 'Date', type: 'date', required: true, half: true }, { key: 'odometer', label: 'Odometer (km)', type: 'number', half: true },
-      { key: 'cost', label: 'Cost', type: 'number', half: true, hint: 'Added to your expenses' }, { key: 'litres', label: 'Litres', type: 'number', half: true, show: isFuel },
-      { key: 'vendor', label: 'Garage or vendor' }, { key: 'notes', label: 'Notes', type: 'textarea' }]}
+      catField(data, 'typeId', 'Maintenance category', 'service', log?.typeId),
+      { key: 'date', label: 'Maintenance date', type: 'date', required: true, half: true },
+      { key: 'odometer', label: 'Odometer reading (km)', type: 'number', half: true },
+      { key: 'cost', label: 'Total cost', type: 'number', half: true, hint: 'Added to your expenses' },
+      { key: 'litres', label: 'Litres', type: 'number', half: true, show: isFuel },
+      { key: 'vendor', label: 'Service centre / mechanic' },
+      { key: 'description', label: 'Description of work', placeholder: 'What was serviced or replaced…' },
+      { key: 'notes', label: 'Notes (optional)', type: 'textarea' },
+    ]}
     onSave={(v: any) => {
       const open = getData().reminders.find(r => r.status === 'open' && r.vehicleId === v.vehicleId && r.typeId === v.typeId);
       A.saveLog({ ...v, id: log?.id ?? A.uid(), odometer: num(v.odometer), cost: num(v.cost), litres: isFuel(v) ? num(v.litres) : 0 }, rem?.id ?? (log ? undefined : open?.id));
@@ -266,6 +278,7 @@ function AddDialog({ onClose }: { onClose: () => void }) {
     ['Income', LuArrowDownLeft, { kind: 'tx', type: 'income' }], ['Bill', LuReceipt, { kind: 'series', type: 'bill' }],
     ['Subscription', LuRepeat, { kind: 'series', type: 'sub' }], ['Vehicle', LuCar, { kind: 'vehicle' }],
     ['Service or fuel', LuWrench, { kind: 'log' }], ['Vehicle reminder', LuBell, { kind: 'reminder' }],
+    ['Debt', LuLandmark, { kind: 'debt' }],
     ['Category or type', LuTag, { kind: 'category', categoryKind: 'task' }], ['Activity', LuZap, { kind: 'activity' }],
   ];
   return <Modal title="Add anything" onClose={onClose}>
@@ -280,6 +293,116 @@ function AddDialog({ onClose }: { onClose: () => void }) {
         <Icon className="text-accent" />{label}</Button>)}
     </div>
   </Modal>;
+}
+
+function OdometerDialog({ d, data, onClose }: { d: Extract<Dialog, { kind: 'odometer' }>; data: Data; onClose: () => void }) {
+  const ui = useUI();
+  if (!data.vehicles.length) return <NeedVehicle onClose={onClose} />;
+  const entry = data.odometerLogs.find(o => o.id === d.id);
+  const vid = entry?.vehicleId ?? d.vehicleId ?? data.vehicles[0].id;
+  return <FormModal title={entry ? 'Edit odometer reading' : 'Log odometer reading'} onClose={onClose}
+    initial={entry ?? { vehicleId: vid, date: today(), odometer: data.vehicles.find(v => v.id === vid)?.odometer || '', notes: '' }}
+    fields={[
+      { key: 'vehicleId', label: 'Vehicle', type: 'select', half: true, options: data.vehicles.map(v => [v.id, v.name]) },
+      { key: 'date', label: 'Date', type: 'date', required: true, half: true },
+      { key: 'odometer', label: 'Kilometres', type: 'number', required: true },
+      { key: 'notes', label: 'Notes', type: 'textarea' },
+    ]}
+    onSave={(v: any) => { A.saveOdometer({ ...v, id: entry?.id ?? A.uid(), odometer: num(v.odometer) }); ui.toast('Odometer updated'); }}
+    extra={entry && <Button variant="danger" onClick={() => ask(ui, 'Delete this reading?', 'The odometer entry will be removed.', () => { A.deleteOdometer(entry.id); onClose(); })}>Delete</Button>} />;
+}
+
+function PucDialog({ d, data, onClose }: { d: Extract<Dialog, { kind: 'puc' }>; data: Data; onClose: () => void }) {
+  const ui = useUI();
+  if (!data.vehicles.length) return <NeedVehicle onClose={onClose} />;
+  const p = data.pucCerts.find(x => x.id === d.id);
+  const vid = p?.vehicleId ?? d.vehicleId ?? data.vehicles[0].id;
+  return <FormModal title={p ? 'Edit PUC certificate' : 'Add PUC certificate'} onClose={onClose}
+    initial={p ?? { vehicleId: vid, certNumber: '', issueDate: today(), expiryDate: '', fileName: '', fileData: '', notes: '' }}
+    before={(vals: any, set: (k: string, v: any) => void) => <div className="mb-4 rounded-[2px] border border-line bg-bg p-3">
+      <label className="block font-mono text-[10px] uppercase tracking-[0.12em] text-muted">Certificate image or PDF (optional)</label>
+      <input type="file" accept="image/*,.pdf" className="mt-2 block w-full text-xs text-muted file:mr-3 file:rounded-[2px] file:border file:border-line file:bg-surface file:px-2.5 file:py-1.5 file:font-mono file:text-[10px] file:uppercase file:text-fg"
+        onChange={(e: any) => {
+          const f = e.target.files?.[0];
+          if (!f) return;
+          if (f.size > 1_500_000) return ui.toast('File too large (max 1.5 MB)');
+          const r = new FileReader();
+          r.onload = () => { set('fileName', f.name); set('fileData', String(r.result || '')); };
+          r.readAsDataURL(f);
+        }} />
+      {vals.fileName && <p className="mt-1.5 font-mono text-[11px] text-accent-strong">Attached: {vals.fileName}</p>}
+    </div>}
+    fields={[
+      { key: 'vehicleId', label: 'Vehicle', type: 'select', half: true, options: data.vehicles.map(v => [v.id, v.name]) },
+      { key: 'certNumber', label: 'Certificate number', required: true, half: true },
+      { key: 'issueDate', label: 'Issue date', type: 'date', required: true, half: true },
+      { key: 'expiryDate', label: 'Expiry date', type: 'date', required: true, half: true },
+      { key: 'notes', label: 'Notes', type: 'textarea' },
+    ]}
+    onSave={(v: any) => { A.savePuc({ ...v, id: p?.id ?? A.uid(), certNumber: v.certNumber.trim() }); ui.toast('PUC certificate saved'); }}
+    extra={p && <Button variant="danger" onClick={() => ask(ui, 'Delete this PUC certificate?', 'This certificate record will be removed.', () => { A.deletePuc(p.id); onClose(); })}>Delete</Button>} />;
+}
+
+function DebtDialog({ d, data, onClose }: { d: Extract<Dialog, { kind: 'debt' }>; data: Data; onClose: () => void }) {
+  const ui = useUI();
+  const debt = data.debts.find(x => x.id === d.id);
+  return <FormModal title={debt ? 'Edit debt' : 'Register debt'} onClose={onClose}
+    initial={debt ?? {
+      name: '', lender: '', originalAmount: '', currentBalance: '', interestRate: '',
+      interestType: 'interest-bearing', category: 'personal',
+      borrowingDate: today(), startDate: today(), monthlyAmount: '', nextDueDate: today(), notes: '', status: 'active',
+    }}
+    fields={(v: any) => [
+      { key: 'name', label: 'Debt name', required: true, half: true },
+      { key: 'lender', label: 'Lender name', required: true, half: true },
+      { key: 'category', label: 'Debt category', type: 'select', half: true, options: [['personal', 'Personal loan'], ['bank', 'Bank loan'], ['family', 'Friends and family'], ['other', 'Other debt']] },
+      { key: 'interestType', label: 'Interest type', type: 'select', half: true, options: [['interest-bearing', 'Interest-bearing'], ['interest-free', 'Interest-free']] },
+      { key: 'originalAmount', label: 'Original borrowed amount', type: 'number', required: true, half: true },
+      { key: 'currentBalance', label: 'Current outstanding balance', type: 'number', half: true, hint: 'Leave blank to match original amount' },
+      { key: 'interestRate', label: 'Interest rate (% p.a.)', type: 'number', half: true, show: (x: any) => x.interestType === 'interest-bearing' },
+      { key: 'monthlyAmount', label: 'Monthly repayment amount', type: 'number', required: true, half: true },
+      { key: 'borrowingDate', label: 'Borrowing date', type: 'date', required: true, half: true },
+      { key: 'startDate', label: 'Repayment start date', type: 'date', required: true, half: true },
+      { key: 'nextDueDate', label: 'Next repayment due date', type: 'date', required: true },
+      { key: 'notes', label: 'Notes', type: 'textarea' },
+    ] as Field[]}
+    onSave={(v: any) => {
+      const orig = num(v.originalAmount);
+      const bal = v.currentBalance === '' || v.currentBalance == null ? orig : num(v.currentBalance);
+      A.saveDebt({
+        ...v, id: debt?.id ?? A.uid(), name: v.name.trim(), lender: v.lender.trim(),
+        originalAmount: orig, currentBalance: bal, interestRate: v.interestType === 'interest-bearing' ? num(v.interestRate) : 0,
+        monthlyAmount: num(v.monthlyAmount), status: bal <= 0 ? 'paid' : 'active',
+      });
+      ui.toast('Debt saved');
+    }}
+    extra={debt && <Button variant="danger" onClick={() => ask(ui, `Delete "${debt.name}"?`, 'All repayment history for this debt will also be removed.', () => { A.deleteDebt(debt.id); onClose(); })}>Delete</Button>} />;
+}
+
+function RepaymentDialog({ d, data, onClose }: { d: Extract<Dialog, { kind: 'repayment' }>; data: Data; onClose: () => void }) {
+  const ui = useUI();
+  if (!data.debts.length) return <Modal title="Register a debt first" onClose={onClose} footer={<Button variant="primary" onClick={() => ui.open({ kind: 'debt' })}>Register debt</Button>}>
+    <p className="text-sm text-muted">Repayments must be linked to a registered debt.</p></Modal>;
+  const rep = data.repayments.find(r => r.id === d.id);
+  const debtId = rep?.debtId ?? d.debtId ?? data.debts[0].id;
+  const debt = data.debts.find(x => x.id === debtId) ?? data.debts[0];
+  const defAmt = debt.monthlyAmount || debt.currentBalance || '';
+  return <FormModal title={rep ? 'Edit repayment' : 'Record repayment'} onClose={onClose}
+    initial={rep ?? { debtId, date: today(), amount: defAmt, principal: defAmt, interest: 0, method: '', notes: '' }}
+    fields={[
+      { key: 'debtId', label: 'Debt', type: 'select', options: data.debts.map(x => [x.id, `${x.name} (${money(x.currentBalance)} left)`]) },
+      { key: 'date', label: 'Repayment date', type: 'date', required: true, half: true },
+      { key: 'amount', label: 'Repayment amount', type: 'number', required: true, half: true },
+      { key: 'principal', label: 'Principal amount', type: 'number', required: true, half: true },
+      { key: 'interest', label: 'Interest amount', type: 'number', half: true },
+      METHOD,
+      { key: 'notes', label: 'Notes', type: 'textarea' },
+    ]}
+    onSave={(v: any) => {
+      A.saveRepayment({ ...v, id: rep?.id ?? A.uid(), amount: num(v.amount), principal: num(v.principal), interest: num(v.interest) });
+      ui.toast('Repayment recorded · balance updated');
+    }}
+    extra={rep && <Button variant="danger" onClick={() => ask(ui, 'Delete this repayment?', 'The debt balance will be recalculated.', () => { A.deleteRepayment(rep.id); onClose(); })}>Delete</Button>} />;
 }
 
 function ProfileDialog({ onClose }: { onClose: () => void }) {
@@ -305,6 +428,10 @@ export function DialogHost({ dialog, onClose }: { dialog: Dialog; onClose: () =>
     case 'reminder': return <ReminderDialog d={dialog} {...p} />;
     case 'category': return <CategoryDialog d={dialog} {...p} />;
     case 'activity': return <ActivityDialog d={dialog} {...p} />;
+    case 'odometer': return <OdometerDialog d={dialog} {...p} />;
+    case 'puc': return <PucDialog d={dialog} {...p} />;
+    case 'debt': return <DebtDialog d={dialog} {...p} />;
+    case 'repayment': return <RepaymentDialog d={dialog} {...p} />;
     case 'profile': return <ProfileDialog onClose={onClose} />;
   }
 }

@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 export type ID = string;
 export type ISODate = string; // YYYY-MM-DD, local calendar date
 export type Month = string;   // YYYY-MM
@@ -35,16 +35,49 @@ export interface Tx {
   id: ID; type: 'income' | 'expense'; amount: number; date: ISODate; categoryId: ID; note: string; method: string;
   source?: 'bill' | 'sub' | 'vehicle'; sourceId?: ID;
 }
-export interface Vehicle { id: ID; name: string; reg: string; type: string; purchaseDate: ISODate; odometer: number; notes: string }
-export interface Log { id: ID; vehicleId: ID; typeId: ID; date: ISODate; odometer: number; cost: number; litres: number; vendor: string; notes: string }
+export interface Vehicle {
+  id: ID; name: string; reg: string; manufacturer?: string; model?: string; type: string;
+  purchaseDate: ISODate; odometer: number; notes: string;
+}
+export interface Log {
+  id: ID; vehicleId: ID; typeId: ID; date: ISODate; odometer: number; cost: number; litres: number;
+  vendor: string; description?: string; notes: string;
+}
 export interface Reminder {
   id: ID; vehicleId: ID; typeId: ID; dueDate: ISODate; dueKm: number; everyMonths: number; everyKm: number; notes: string;
   status: 'open' | 'done'; doneAt?: ISODate; logId?: ID; prevId?: ID;
 }
+export interface OdometerEntry {
+  id: ID; vehicleId: ID; date: ISODate; odometer: number; notes: string;
+}
+export interface PucCert {
+  id: ID; vehicleId: ID; certNumber: string; issueDate: ISODate; expiryDate: ISODate;
+  fileName?: string; fileData?: string; notes: string;
+}
+export type DebtCategory = 'personal' | 'bank' | 'family' | 'other';
+export type InterestType = 'interest-bearing' | 'interest-free';
+export interface Debt {
+  id: ID; name: string; lender: string; originalAmount: number; currentBalance: number;
+  interestRate: number; interestType: InterestType; category: DebtCategory;
+  borrowingDate: ISODate; startDate: ISODate; monthlyAmount: number;
+  nextDueDate: ISODate; notes: string; status: 'active' | 'paid';
+}
+export interface Repayment {
+  id: ID; debtId: ID; date: ISODate; amount: number; principal: number; interest: number;
+  method: string; notes: string;
+}
 export interface Data {
   categories: Category[]; activities: Activity[]; series: Series[]; items: Item[]; tx: Tx[];
   vehicles: Vehicle[]; logs: Log[]; reminders: Reminder[];
+  odometerLogs: OdometerEntry[]; pucCerts: PucCert[]; debts: Debt[]; repayments: Repayment[];
 }
 export type Table = keyof Data;
-export const TABLES: Table[] = ['categories', 'activities', 'series', 'items', 'tx', 'vehicles', 'logs', 'reminders'];
-export const emptyData = (): Data => ({ categories: [], activities: [], series: [], items: [], tx: [], vehicles: [], logs: [], reminders: [] });
+export const TABLES: Table[] = [
+  'categories', 'activities', 'series', 'items', 'tx', 'vehicles', 'logs', 'reminders',
+  'odometerLogs', 'pucCerts', 'debts', 'repayments',
+];
+export const emptyData = (): Data => ({
+  categories: [], activities: [], series: [], items: [], tx: [],
+  vehicles: [], logs: [], reminders: [],
+  odometerLogs: [], pucCerts: [], debts: [], repayments: [],
+});

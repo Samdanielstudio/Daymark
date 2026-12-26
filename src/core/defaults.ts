@@ -12,7 +12,10 @@ const LISTS: Record<Exclude<CategoryKind, 'task'>, string[]> = {
   type: ['Chore', 'Routine', 'Errand', 'Appointment'],
   expense: ['Groceries', 'Household', 'Utilities', 'Rent', 'Transport', 'Health', 'Dining', 'Shopping', 'Subscriptions', 'Vehicle', 'Other'],
   income: ['Salary', 'Freelance', 'Interest', 'Other income'],
-  service: ['Regular service', 'Oil change', 'Tyre maintenance', 'Battery replacement', 'Insurance renewal', 'PUC renewal', 'Fuel', 'Repair'],
+  service: [
+    'General servicing', 'Engine oil replacement', 'Brake maintenance', 'Tyre replacement',
+    'Battery replacement', 'Air filter replacement', 'Other maintenance', 'Fuel', 'Insurance renewal', 'PUC renewal',
+  ],
 };
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 

@@ -2,7 +2,7 @@
 import { addMonths, today } from './dates';
 import { makeItem } from './engine';
 import { put, remove, update } from './store';
-import type { Activity, Category, CategoryKind, Data, Item, Log, Reminder, Series, Tx, Vehicle } from './types';
+import type { Activity, Category, CategoryKind, Data, Debt, Item, Log, OdometerEntry, PucCert, Reminder, Repayment, Series, Tx, Vehicle } from './types';
 
 export const uid = () => (globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
 
@@ -133,6 +133,8 @@ export const deleteVehicle = (id: string) => update(d => {
   let next = remove(d, 'vehicles', v => v.id === id);
   next = remove(next, 'logs', l => l.vehicleId === id);
   next = remove(next, 'reminders', r => r.vehicleId === id);
+  next = remove(next, 'odometerLogs', o => o.vehicleId === id);
+  next = remove(next, 'pucCerts', p => p.vehicleId === id);
   return { ...next, tx: next.tx.map(t => t.sourceId && logs.has(t.sourceId) ? { ...t, source: undefined, sourceId: undefined } : t) };
 });
 
@@ -180,3 +182,51 @@ export const deleteLog = (id: string) => update(d =>
   remove(remove(reopen(d, id), 'logs', l => l.id === id), 'tx', t => t.sourceId === id));
 export const saveReminder = (r: Reminder) => update(d => put(d, 'reminders', r));
 export const deleteReminder = (id: string) => update(d => remove(d, 'reminders', r => r.id === id));
+
+export function saveOdometer(entry: OdometerEntry) {
+  update(d => {
+    let next = put(d, 'odometerLogs', entry);
+    const v = next.vehicles.find(x => x.id === entry.vehicleId);
+    if (v && entry.odometer > v.odometer) next = put(next, 'vehicles', { ...v, odometer: entry.odometer });
+    return next;
+  });
+}
+export const deleteOdometer = (id: string) => update(d => remove(d, 'odometerLogs', o => o.id === id));
+
+export const savePuc = (p: PucCert) => update(d => put(d, 'pucCerts', p));
+export const deletePuc = (id: string) => update(d => remove(d, 'pucCerts', p => p.id === id));
+
+export const saveDebt = (debt: Debt) => update(d => put(d, 'debts', debt));
+export function deleteDebt(id: string) {
+  update(d => remove(remove(d, 'debts', x => x.id === id), 'repayments', r => r.debtId === id));
+}
+
+function applyDebtBalance(d: Data, debtId: string): Data {
+  const debt = d.debts.find(x => x.id === debtId);
+  if (!debt) return d;
+  const paidPrincipal = d.repayments.filter(r => r.debtId === debtId).reduce((sum, r) => sum + (debt.interestType === 'interest-free' ? r.amount : r.principal), 0);
+  const currentBalance = Math.max(0, Number((debt.originalAmount - paidPrincipal).toFixed(2)));
+  const status = currentBalance <= 0 ? 'paid' : 'active';
+  return put(d, 'debts', { ...debt, currentBalance, status });
+}
+
+export function saveRepayment(rep: Repayment) {
+  update(d => {
+    let next = put(d, 'repayments', rep);
+    next = applyDebtBalance(next, rep.debtId);
+    const debt = next.debts.find(x => x.id === rep.debtId);
+    if (debt && debt.status === 'active' && debt.nextDueDate && rep.date >= debt.nextDueDate) {
+      next = put(next, 'debts', { ...debt, nextDueDate: addMonths(debt.nextDueDate, 1) });
+    }
+    return next;
+  });
+}
+
+export function deleteRepayment(id: string) {
+  update(d => {
+    const rep = d.repayments.find(r => r.id === id);
+    let next = remove(d, 'repayments', r => r.id === id);
+    if (rep) next = applyDebtBalance(next, rep.debtId);
+    return next;
+  });
+}
