@@ -15,9 +15,11 @@ export function Money() {
   useSettings();
   const ui = useUI();
   const [tab, setTab] = useState('overview');
+  const [txFilter, setTxFilter] = useState('all' as 'all' | 'income' | 'expense');
   const s = monthStats(data, ui.month);
   const t = today();
   const tx = data.tx.filter(x => monthOf(x.date) === ui.month).sort((a, b) => b.date.localeCompare(a.date));
+  const shownTx = txFilter === 'all' ? tx : tx.filter(x => x.type === txFilter);
   const byCategory = new Map<string, number>();
   tx.filter(x => x.type === 'expense').forEach(x => byCategory.set(x.categoryId, (byCategory.get(x.categoryId) || 0) + x.amount));
   const ranked = [...byCategory].sort((a, b) => b[1] - a[1]);
@@ -42,13 +44,15 @@ export function Money() {
         <Stat label="Bills still to pay" value={money(unpaid)} />
       </div>
       <div className="grid items-start gap-4 lg:grid-cols-5">
-        <Card title={`Transactions · ${fmtMonth(ui.month)}`} className="lg:col-span-3">
-          {tx.length ? <ul>{tx.map(x => <li key={x.id} className="border-b border-line last:border-0" data-testid="tx-row">
-            <button type="button" className="flex w-full items-center gap-3 py-2.5 text-left" onClick={() => ui.open({ kind: 'tx', type: x.type, id: x.id })}>
+        <Card title={`Transactions · ${fmtMonth(ui.month)}`} className="lg:col-span-3"
+          action={<Tabs value={txFilter} onChange={setTxFilter} options={[['all', 'All'], ['income', 'Income'], ['expense', 'Expenses']]} />}>
+          {shownTx.length ? <ul>{shownTx.map(x => <li key={x.id} className="border-b border-line last:border-0" data-testid="tx-row">
+            <button type="button" className="flex w-full items-center gap-3 rounded-[2px] px-2 -mx-2 py-2.5 text-left transition-colors hover:bg-raised/60" onClick={() => ui.open({ kind: 'tx', type: x.type, id: x.id })}>
               <span className="min-w-0 flex-1"><span className="block truncate text-sm">{x.note || catName(data, x.categoryId)}</span>
                 <span className="block text-xs text-muted">{fmtDate(x.date)} · {catName(data, x.categoryId)}{x.method && ` · ${x.method}`}</span></span>
-              <span className={cx('text-sm tabular-nums', x.type === 'income' && 'text-accent')}>{x.type === 'income' ? '+' : '−'}{money(x.amount)}</span>
-            </button></li>)}</ul> : <Empty>No income or expenses recorded this month.</Empty>}
+              <span className={cx('font-mono text-sm tabular-nums', x.type === 'income' && 'text-accent-strong')}>{x.type === 'income' ? '+' : '−'}{money(x.amount)}</span>
+              <LuPencil size={13} className="shrink-0 text-muted" aria-hidden="true" />
+            </button></li>)}</ul> : <Empty>No {txFilter === 'all' ? 'income or expenses' : txFilter === 'income' ? 'income' : 'expenses'} recorded this month.</Empty>}
         </Card>
         <Card title="Spending by category" className="lg:col-span-2">
           {ranked.length ? <ul className="flex flex-col gap-3 pt-1">{ranked.map(([id, v]) => <li key={id}>

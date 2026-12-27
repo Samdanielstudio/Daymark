@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { LuArrowDownLeft, LuArrowUpRight, LuBell, LuCar, LuLandmark, LuListChecks, LuReceipt, LuRepeat, LuTag, LuWrench, LuZap } from 'react-icons/lu';
 import * as A from '../core/actions';
-import { today, fmtDate } from '../core/dates';
+import { today, fmtDate, monthOf } from '../core/dates';
 import { makeItem } from '../core/engine';
 import { getSettings, money, setSettings } from '../core/settings';
 import { getData, useStore } from '../core/store';
@@ -165,7 +165,11 @@ function TxDialog({ d, data, onClose }: { d: Extract<Dialog, { kind: 'tx' }>; da
   return <FormModal title={`${t ? 'Edit' : 'Add'} ${type}`} onClose={onClose} initial={initial}
     fields={[{ key: 'amount', label: 'Amount', type: 'number', required: true, half: true }, { key: 'date', label: 'Date', type: 'date', required: true, half: true },
       catField(data, 'categoryId', 'Category', type, t?.categoryId), METHOD, { key: 'note', label: 'Note' }]}
-    onSave={(v: any) => { A.saveTx({ ...v, id: t?.id ?? A.uid(), type, amount: num(v.amount) }); ui.toast('Saved'); }}
+    onSave={(v: any) => {
+      A.saveTx({ ...v, id: t?.id ?? A.uid(), type, amount: num(v.amount) });
+      if (!t && v.date && monthOf(v.date) !== ui.month) ui.setMonth(monthOf(v.date));
+      ui.toast('Saved');
+    }}
     extra={t && <Button variant="danger" onClick={() => ask(ui, `Delete this ${type}?`, t.sourceId ? 'The linked bill, renewal or service record will show as unpaid.' : `${money(t.amount)} on ${fmtDate(t.date)} will be removed.`, () => { A.deleteTx(t); onClose(); })}>Delete</Button>} />;
 }
 
