@@ -44,7 +44,7 @@ export interface Log {
   vendor: string; description?: string; notes: string;
 }
 export interface Reminder {
-  id: ID; vehicleId: ID; typeId: ID; dueDate: ISODate; dueKm: number; everyMonths: number; everyKm: number; notes: string;
+  id: ID; vehicleId: ID; typeId: ID; dueDate: ISODate; dueKm: number; everyDays?: number; everyMonths: number; everyKm: number; notes: string;
   status: 'open' | 'done'; doneAt?: ISODate; logId?: ID; prevId?: ID;
 }
 export interface OdometerEntry {

@@ -1,5 +1,6 @@
 /** Every change to the data goes through these functions. */
-import { addMonths, today } from './dates';
+import { addDays, addMonths, today } from './dates';
+import { seedData, tvsPreset } from './defaults';
 import { makeItem } from './engine';
 import { put, remove, update } from './store';
 import type { Activity, Category, CategoryKind, Data, Debt, Item, Log, OdometerEntry, PucCert, Reminder, Repayment, Series, Tx, Vehicle } from './types';
@@ -166,10 +167,10 @@ export function saveLog(log: Log, completeId?: string) {
     const r = next.reminders.find(x => x.id === (completeId || linked) && x.status === 'open' && x.typeId === log.typeId && x.vehicleId === log.vehicleId);
     if (r) {
       next = put(next, 'reminders', { ...r, status: 'done', doneAt: log.date, logId: log.id });
-      if (r.everyMonths || r.everyKm) {
+      if (r.everyDays || r.everyMonths || r.everyKm) {
         const following: Reminder = {
           ...r, id: uid(), prevId: r.id, status: 'open', doneAt: undefined, logId: undefined,
-          dueDate: r.everyMonths ? addMonths(log.date, r.everyMonths) : '',
+          dueDate: r.everyDays ? addDays(log.date, r.everyDays) : r.everyMonths ? addMonths(log.date, r.everyMonths) : '',
           dueKm: r.everyKm && (log.odometer || v?.odometer) ? (log.odometer || v!.odometer) + r.everyKm : 0,
         };
         next = put(next, 'reminders', following);
@@ -183,15 +184,36 @@ export const deleteLog = (id: string) => update(d =>
 export const saveReminder = (r: Reminder) => update(d => put(d, 'reminders', r));
 export const deleteReminder = (id: string) => update(d => remove(d, 'reminders', r => r.id === id));
 
-export function saveOdometer(entry: OdometerEntry) {
+export function saveOdometer(entry: OdometerEntry): number {
+  let triggered = 0;
   update(d => {
     let next = put(d, 'odometerLogs', entry);
     const v = next.vehicles.find(x => x.id === entry.vehicleId);
+    const newOdo = v ? Math.max(v.odometer, entry.odometer) : entry.odometer;
     if (v && entry.odometer > v.odometer) next = put(next, 'vehicles', { ...v, odometer: entry.odometer });
+    triggered = next.reminders.filter(r => r.vehicleId === entry.vehicleId && r.status === 'open' && r.dueKm > 0 && r.dueKm - newOdo <= 500).length;
+    return next;
+  });
+  return triggered;
+}
+export const deleteOdometer = (id: string) => update(d => remove(d, 'odometerLogs', o => o.id === id));
+
+export function loadTvsPreset() {
+  update(d => {
+    const seed = seedData();
+    const existingCats = new Set(d.categories.map(c => c.id));
+    const missingCats = seed.categories.filter(c => c.kind === 'service' && !existingCats.has(c.id));
+    let next = missingCats.length ? put(d, 'categories', ...missingCats) : d;
+    const { vehicles, reminders } = tvsPreset();
+    const existingVeh = new Set(next.vehicles.map(v => v.id));
+    const addVeh = vehicles.filter(v => !existingVeh.has(v.id));
+    if (addVeh.length) next = put(next, 'vehicles', ...addVeh);
+    const existingRem = new Set(next.reminders.map(r => r.id));
+    const addRem = reminders.filter(r => !existingRem.has(r.id));
+    if (addRem.length) next = put(next, 'reminders', ...addRem);
     return next;
   });
 }
-export const deleteOdometer = (id: string) => update(d => remove(d, 'odometerLogs', o => o.id === id));
 
 export const savePuc = (p: PucCert) => update(d => put(d, 'pucCerts', p));
 export const deletePuc = (id: string) => update(d => remove(d, 'pucCerts', p => p.id === id));

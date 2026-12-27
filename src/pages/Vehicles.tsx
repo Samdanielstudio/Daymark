@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { LuCar, LuFileCheck, LuGauge, LuPencil, LuPlus, LuWrench } from 'react-icons/lu';
+import * as A from '../core/actions';
 import { diffDays, fmtDate, fmtMonth, monthOf, today } from '../core/dates';
 import { money, useSettings } from '../core/settings';
 import { useStore } from '../core/store';
@@ -17,7 +18,11 @@ export function Vehicles() {
   const [tab, setTab] = useState('maint');
   const [scope, setScope] = useState('month');
   const v = data.vehicles.find(x => x.id === picked) ?? data.vehicles[0];
-  if (!v) return <Card title="No vehicles yet"><Empty action={<Button variant="primary" onClick={() => ui.open({ kind: 'vehicle' })}><LuPlus />Add vehicle</Button>}>
+  const hasTvs = data.vehicles.some(x => x.id === 'veh-tvs-jupiter') && data.vehicles.some(x => x.id === 'veh-tvs-apache');
+  if (!v) return <Card title="No vehicles yet"><Empty action={<div className="flex flex-wrap gap-2">
+    <Button variant="primary" onClick={() => ui.open({ kind: 'vehicle' })}><LuPlus />Add vehicle</Button>
+    <Button onClick={() => { A.loadTvsPreset(); ui.toast('Loaded TVS Jupiter & Apache RTR 160 4V schedules'); }}>Load TVS Jupiter &amp; Apache 160 4V</Button>
+  </div>}>
     Add a car, scooter or bike to track servicing, odometer logs, PUC certificates, fuel and repairs.</Empty></Card>;
 
   const t = today();
@@ -41,9 +46,13 @@ export function Vehicles() {
     <div className="flex flex-wrap items-center gap-2">
       {data.vehicles.map(x => <Button key={x.id} aria-pressed={x.id === v.id} className={cx(x.id === v.id && '!border-accent !bg-accent !text-ink')} onClick={() => setPicked(x.id)}><LuCar size={14} />{x.name}</Button>)}
       <Button variant="quiet" onClick={() => ui.open({ kind: 'vehicle' })}><LuPlus size={14} />Add vehicle</Button>
+      {!hasTvs && <Button variant="quiet" onClick={() => { A.loadTvsPreset(); ui.toast('Loaded TVS Jupiter & Apache RTR 160 4V schedules'); }}>Load TVS schedules</Button>}
     </div>
 
-    <Card title={v.name} action={<Button variant="quiet" onClick={() => ui.open({ kind: 'vehicle', id: v.id })}><LuPencil size={13} />Edit profile</Button>}>
+    <Card title={v.name} action={<div className="flex items-center gap-2">
+      <Button variant="primary" className="!min-h-8 !text-[10px]" onClick={() => ui.open({ kind: 'odometer', vehicleId: v.id })}><LuGauge size={13} />Update odometer</Button>
+      <Button variant="quiet" onClick={() => ui.open({ kind: 'vehicle', id: v.id })}><LuPencil size={13} />Edit profile</Button>
+    </div>}>
       <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3 lg:grid-cols-6">
         {[
           ['Registration', v.reg],

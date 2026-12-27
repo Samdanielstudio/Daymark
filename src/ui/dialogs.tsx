@@ -227,17 +227,18 @@ function ReminderDialog({ d, data, onClose }: { d: Extract<Dialog, { kind: 'remi
   const ui = useUI();
   const r = data.reminders.find(x => x.id === d.id);
   if (!data.vehicles.length) return <NeedVehicle onClose={onClose} />;
-  const initial = r ? { ...r, dueKm: r.dueKm || '', everyKm: r.everyKm || '', everyMonths: r.everyMonths || '' }
-    : { vehicleId: d.vehicleId ?? data.vehicles[0].id, typeId: cats(data, 'service')[0]?.id ?? '', dueDate: '', dueKm: '', everyMonths: '', everyKm: '', notes: '' };
+  const initial = r ? { ...r, dueKm: r.dueKm || '', everyKm: r.everyKm || '', everyMonths: r.everyMonths || '', everyDays: r.everyDays || '' }
+    : { vehicleId: d.vehicleId ?? data.vehicles[0].id, typeId: cats(data, 'service')[0]?.id ?? '', dueDate: '', dueKm: '', everyDays: '', everyMonths: '', everyKm: '', notes: '' };
   return <FormModal title={r ? 'Edit reminder' : 'New maintenance reminder'} onClose={onClose} initial={initial}
     before={(v: any) => !v.dueDate && !v.dueKm && <p className="mb-4 text-xs text-muted">Set a due date, a due odometer reading, or both.</p>}
     fields={(v: any) => [
       { key: 'vehicleId', label: 'Vehicle', type: 'select', half: true, options: data.vehicles.map(x => [x.id, x.name]) },
       catField(data, 'typeId', 'Type', 'service', r?.typeId),
       { key: 'dueDate', label: 'Due date', type: 'date', half: true, required: !v.dueKm }, { key: 'dueKm', label: 'Due at (km)', type: 'number', half: true },
-      { key: 'everyMonths', label: 'Then every (months)', type: 'number', half: true }, { key: 'everyKm', label: 'Then every (km)', type: 'number', half: true },
+      { key: 'everyDays', label: 'Then every (days)', type: 'number', half: true }, { key: 'everyMonths', label: 'Then every (months)', type: 'number', half: true },
+      { key: 'everyKm', label: 'Then every (km)', type: 'number' },
       { key: 'notes', label: 'Notes', type: 'textarea' }] as Field[]}
-    onSave={(v: any) => { A.saveReminder({ ...v, id: r?.id ?? A.uid(), status: r?.status ?? 'open', dueKm: num(v.dueKm), everyKm: num(v.everyKm), everyMonths: Math.floor(num(v.everyMonths)) }); ui.toast('Reminder saved'); }}
+    onSave={(v: any) => { A.saveReminder({ ...v, id: r?.id ?? A.uid(), status: r?.status ?? 'open', dueKm: num(v.dueKm), everyKm: num(v.everyKm), everyDays: Math.floor(num(v.everyDays)), everyMonths: Math.floor(num(v.everyMonths)) }); ui.toast('Reminder saved'); }}
     extra={r && <Button variant="danger" onClick={() => ask(ui, 'Delete this reminder?', 'Past service records are not affected.', () => { A.deleteReminder(r.id); onClose(); })}>Delete</Button>} />;
 }
 
@@ -308,7 +309,10 @@ function OdometerDialog({ d, data, onClose }: { d: Extract<Dialog, { kind: 'odom
       { key: 'odometer', label: 'Kilometres', type: 'number', required: true },
       { key: 'notes', label: 'Notes', type: 'textarea' },
     ]}
-    onSave={(v: any) => { A.saveOdometer({ ...v, id: entry?.id ?? A.uid(), odometer: num(v.odometer) }); ui.toast('Odometer updated'); }}
+    onSave={(v: any) => {
+      const triggered = A.saveOdometer({ ...v, id: entry?.id ?? A.uid(), odometer: num(v.odometer) });
+      ui.toast(triggered ? `Odometer updated · ${triggered} reminder${triggered > 1 ? 's' : ''} due/soon` : 'Odometer updated');
+    }}
     extra={entry && <Button variant="danger" onClick={() => ask(ui, 'Delete this reading?', 'The odometer entry will be removed.', () => { A.deleteOdometer(entry.id); onClose(); })}>Delete</Button>} />;
 }
 
