@@ -1,19 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
-import { LuArchive, LuBell, LuCalendarDays, LuCar, LuEllipsis, LuLandmark, LuLayoutDashboard, LuLayoutGrid, LuListChecks, LuPlus, LuRepeat, LuSearch, LuSettings, LuWallet } from 'react-icons/lu';
+import { LuBell, LuCalendarDays, LuCar, LuEllipsis, LuLayoutDashboard, LuLayoutGrid, LuListChecks, LuPlus, LuSearch, LuSettings, LuWallet } from 'react-icons/lu';
 import { monthOf, today } from './core/dates';
 import { isCloudConfigured, useCloudStatus } from './core/cloud';
 import { monthStats } from './core/engine';
 import { dueAlerts, notifyDue } from './core/platform';
 import { initials, money, useSettings } from './core/settings';
 import { useStore } from './core/store';
-import { Archive } from './pages/Archive';
 import { Calendar } from './pages/Calendar';
 import { Dashboard } from './pages/Dashboard';
-import { Debts } from './pages/Debts';
 import { Money } from './pages/Money';
 import { Search } from './pages/Search';
 import { Settings } from './pages/Settings';
-import { Subscriptions } from './pages/Subscriptions';
 import { Tasks } from './pages/Tasks';
 import { Vehicles } from './pages/Vehicles';
 import { UIContext, type Confirm, type Dialog, type UI } from './ui/context';
@@ -25,14 +22,12 @@ const MODULES = [
   { id: 'home', label: 'Dashboard', short: 'Home', icon: LuLayoutDashboard, page: Dashboard, monthly: true },
   { id: 'tasks', label: 'Home & personal', short: 'Tasks', icon: LuListChecks, page: Tasks, monthly: true },
   { id: 'money', label: 'Finance', short: 'Finance', icon: LuWallet, page: Money, monthly: true },
-  { id: 'debts', label: 'Debt & loans', short: 'Debts', icon: LuLandmark, page: Debts, monthly: false },
-  { id: 'vehicles', label: 'Vehicles', icon: LuCar, page: Vehicles, monthly: true },
-  { id: 'subs', label: 'Subscriptions', icon: LuRepeat, page: Subscriptions, monthly: true },
+  { id: 'vehicles', label: 'Vehicles', short: 'Vehicles', icon: LuCar, page: Vehicles, monthly: true },
   { id: 'calendar', label: 'Calendar', short: 'Cal', icon: LuCalendarDays, page: Calendar, monthly: true },
-  { id: 'archive', label: 'Monthly archive', short: 'Archive', icon: LuArchive, page: Archive, monthly: true },
   { id: 'backup', label: 'Settings & backup', short: 'Settings', icon: LuSettings, page: Settings, monthly: false },
 ];
-const fromHash = () => { const h = location.hash.slice(1); return MODULES.some(m => m.id === h) ? h : 'home'; };
+const ALIASES = new Set(['subs', 'debts', 'archive']);
+const fromHash = () => { const h = location.hash.slice(1); return MODULES.some(m => m.id === h) || ALIASES.has(h) ? h : 'home'; };
 
 function ConfirmDialog({ c, onClose }: { c: Confirm; onClose: () => void }) {
   const [typed, setTyped] = useState('');
@@ -78,21 +73,23 @@ export function App() {
   }, [open]);
 
   if (!ready) return <div className="grid h-full place-items-center font-mono text-xs uppercase tracking-[0.14em] text-muted">Opening Daymark…</div>;
-  const mod = MODULES.find(m => m.id === route)!;
-  const Page = mod.page;
+  const activeNav = route === 'subs' || route === 'debts' ? 'money' : route === 'archive' ? 'backup' : route;
+  const mod = MODULES.find(m => m.id === activeNav)!;
+  const Page = mod.page as any;
+  const pageProps = route === 'subs' ? { initialTab: 'subs' } : route === 'debts' ? { initialTab: 'debts' } : route === 'archive' ? { initialTab: 'archive' } : {};
   const alerts = dueAlerts(data);
   const stats = monthStats(data, month);
   const net = stats.income - stats.expenses;
 
-  const nav = (m: typeof MODULES[number]) => <button type="button" key={m.id} onClick={() => go(m.id)} aria-current={route === m.id ? 'page' : undefined}
+  const nav = (m: typeof MODULES[number]) => <button type="button" key={m.id} onClick={() => go(m.id)} aria-current={activeNav === m.id ? 'page' : undefined}
     className={cx(
       'flex min-h-9 items-center gap-3 rounded-[2px] border-l-2 px-3 text-left font-mono text-xs uppercase tracking-[0.08em] transition-colors',
-      route === m.id ? 'border-accent bg-raised text-fg' : 'border-transparent text-muted hover:bg-raised/60 hover:text-fg'
+      activeNav === m.id ? 'border-accent bg-raised text-fg' : 'border-transparent text-muted hover:bg-raised/60 hover:text-fg'
     )}>
-    <m.icon size={15} className={route === m.id ? 'text-accent-strong' : ''} />{m.label}</button>;
+    <m.icon size={15} className={activeNav === m.id ? 'text-accent-strong' : ''} />{m.label}</button>;
 
-  const tab = (id: string) => { const m = MODULES.find(x => x.id === id)!; return <button type="button" onClick={() => go(id)} aria-current={route === id ? 'page' : undefined}
-    className={cx('flex min-h-14 flex-1 flex-col items-center justify-center gap-1 font-mono text-[10px] uppercase tracking-wider', route === id ? 'text-accent-strong' : 'text-muted')}><m.icon size={18} />{m.short}</button>; };
+  const tab = (id: string) => { const m = MODULES.find(x => x.id === id)!; return <button type="button" onClick={() => go(id)} aria-current={activeNav === id ? 'page' : undefined}
+    className={cx('flex min-h-14 flex-1 flex-col items-center justify-center gap-1 font-mono text-[10px] uppercase tracking-wider', activeNav === id ? 'text-accent-strong' : 'text-muted')}><m.icon size={18} />{m.short}</button>; };
 
   return <UIContext.Provider value={ui}>
     <aside className="fixed inset-y-0 left-0 hidden w-56 flex-col gap-1 border-r border-line bg-surface p-3 md:flex">
@@ -109,8 +106,9 @@ export function App() {
     </aside>
     <div className="md:pl-56">
       <header className="safe-top sticky top-0 z-20 border-b border-line bg-bg/95 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 md:px-6">
-          <div className="flex min-w-0 flex-1 items-center gap-4">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 md:px-6">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <IconButton label="Home" className={cx('md:hidden', activeNav === 'home' && '!bg-accent !text-ink')} onClick={() => go('home')}><LuLayoutDashboard size={16} /></IconButton>
             <h1 className="truncate font-mono text-xs font-semibold uppercase tracking-[0.16em] text-fg">{mod.label}</h1>
             <div className="hidden items-center gap-4 border-l border-line pl-4 xl:flex">
               <div className="flex flex-col">
@@ -152,17 +150,17 @@ export function App() {
       <main className="page mx-auto max-w-7xl px-4 py-4 md:px-6 md:py-5">
         {(!persistent || error) && <p role="alert" className="mb-4 rounded-[2px] border border-warn/40 bg-surface p-3 font-mono text-xs text-warn">
           {error || 'This view does not allow storage, so changes will be lost when you close it. Open Daymark in a normal browser window.'}</p>}
-        <Page />
+        <Page {...pageProps} />
       </main>
     </div>
     <nav className="safe-bottom fixed inset-x-0 bottom-0 z-30 flex items-stretch border-t border-line bg-surface md:hidden" aria-label="Main">
-      {tab('home')}{tab('tasks')}
+      {tab('tasks')}{tab('money')}
       <div className="flex flex-1 items-center justify-center"><button type="button" aria-label="Add anything" onClick={() => open({ kind: 'add' })}
         className="grid size-11 place-items-center rounded-[2px] bg-accent text-ink"><LuPlus size={20} /></button></div>
-      {tab('money')}
-      <button type="button" onClick={() => setPanel('more')} className={cx('flex min-h-14 flex-1 flex-col items-center justify-center gap-1 font-mono text-[10px] uppercase tracking-wider', ['home', 'tasks', 'money'].includes(route) ? 'text-muted' : 'text-accent-strong')}><LuEllipsis size={18} />More</button>
+      {tab('vehicles')}
+      <button type="button" onClick={() => setPanel('more')} className={cx('flex min-h-14 flex-1 flex-col items-center justify-center gap-1 font-mono text-[10px] uppercase tracking-wider', ['calendar', 'backup', 'archive'].includes(route) ? 'text-accent-strong' : 'text-muted')}><LuEllipsis size={18} />More</button>
     </nav>
-    {panel === 'more' && <Modal title="More" onClose={() => setPanel('')}><div className="flex flex-col gap-1">{MODULES.slice(3).map(nav)}</div></Modal>}
+    {panel === 'more' && <Modal title="More" onClose={() => setPanel('')}><div className="flex flex-col gap-1">{MODULES.slice(4).map(nav)}</div></Modal>}
     {panel === 'search' && <Search onClose={() => setPanel('')} />}
     {panel === 'bell' && <Modal title="Due now" onClose={() => setPanel('')}>
       {alerts.length ? <ul>{alerts.map(a => <li key={a.key} className="border-b border-line last:border-0"><button type="button" className="w-full py-2.5 text-left" onClick={() => go(a.route)}>

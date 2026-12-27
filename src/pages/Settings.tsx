@@ -9,16 +9,19 @@ import { setSettings, useSettings } from '../core/settings';
 import { today, fmtDate } from '../core/dates';
 import { getData, update, useStore } from '../core/store';
 import { useUI } from '../ui/context';
-import { Button, Card, Modal } from '../ui/kit';
+import { Button, Card, Modal, Tabs } from '../ui/kit';
+import { Archive } from './Archive';
 
 const when = (iso: string) => iso ? new Date(iso).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : 'never';
 const count = (d: Parsed['data']) => `${d.items.filter(i => i.kind === 'task' && i.status !== 'deleted').length} task entries, ${d.series.filter(s => s.kind !== 'task').length} bills and subscriptions, ${d.tx.length} transactions, ${d.vehicles.length} vehicles, ${d.logs.length} vehicle records`;
 
-export function Settings() {
+export function Settings({ initialTab = 'settings' }: { initialTab?: string }) {
   const { data, persistent } = useStore();
   const settings = useSettings();
   const cloud = useCloudStatus();
   const ui = useUI();
+  const [tab, setTab] = useState(initialTab);
+  useEffect(() => { setTab(initialTab); }, [initialTab]);
   const file = useRef(null as any);
   const [pending, setPending] = useState(null as Parsed | null);
   const [error, setError] = useState('');
@@ -91,7 +94,9 @@ export function Settings() {
     else ui.toast('Notifications were blocked by the browser');
   };
 
-  return <div className="flex max-w-2xl flex-col gap-4">
+  return <div className="flex flex-col gap-4">
+    <Tabs value={tab} onChange={setTab} options={[['settings', 'Settings & backup'], ['archive', 'Monthly archive']]} />
+    {tab === 'archive' ? <Archive /> : <div className="flex max-w-2xl flex-col gap-4">
     <Card title="Supabase cloud auto-save">
       <p className="text-sm text-muted">
         Automatically syncs your data across iPhone, Windows, and Android. Last cloud sync: {when(settings.lastCloudSync)}.
@@ -166,5 +171,6 @@ export function Settings() {
       <p className="mt-2 text-sm text-muted">It contains {count(pending.data)}.</p>
       <p className="mt-3 text-sm text-muted"><b className="text-fg">Merge</b> adds records you do not have and keeps yours where both exist. <b className="text-fg">Replace</b> swaps everything for the file. Either way a restore point is saved first.</p>
     </Modal>}
+  </div>}
   </div>;
 }

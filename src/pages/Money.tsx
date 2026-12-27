@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { LuPencil, LuPlus } from 'react-icons/lu';
 import { fmtDate, fmtMonth, monthOf, today } from '../core/dates';
 import { itemsInMonth, monthStats } from '../core/engine';
@@ -8,13 +8,16 @@ import { useUI } from '../ui/context';
 import { catName, repeatLabel } from '../ui/dialogs';
 import { Bar, Button, Card, cx, Empty, IconButton, Stat, Tabs } from '../ui/kit';
 import { DueRow } from '../ui/rows';
+import { Debts } from './Debts';
+import { Subscriptions } from './Subscriptions';
 import { CategoryList } from './Tasks';
 
-export function Money() {
+export function Money({ initialTab = 'overview' }: { initialTab?: string }) {
   const { data } = useStore();
   useSettings();
   const ui = useUI();
-  const [tab, setTab] = useState('overview');
+  const [tab, setTab] = useState(initialTab);
+  useEffect(() => { setTab(initialTab); }, [initialTab]);
   const [txFilter, setTxFilter] = useState('all' as 'all' | 'income' | 'expense');
   const s = monthStats(data, ui.month);
   const t = today();
@@ -31,7 +34,10 @@ export function Money() {
 
   return <div className="flex flex-col gap-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <Tabs value={tab} onChange={setTab} options={[['overview', 'Overview'], ['bills', 'Bills'], ['history', 'Payment history'], ['categories', 'Categories']]} />
+      <Tabs value={tab} onChange={setTab} options={[
+        ['overview', 'Overview'], ['bills', 'Bills'], ['subs', 'Subscriptions'],
+        ['debts', 'Debt & loans'], ['history', 'Payment history'], ['categories', 'Categories'],
+      ]} />
       <div className="flex flex-wrap gap-2">
         <Button onClick={() => ui.open({ kind: 'tx', type: 'income' })}><LuPlus />Income</Button>
         <Button variant="primary" onClick={() => ui.open({ kind: 'tx', type: 'expense' })}><LuPlus />Expense</Button>
@@ -72,6 +78,8 @@ export function Money() {
           : <Empty>Add rent, electricity, internet or any other bill.</Empty>}
       </Card>
     </>}
+    {tab === 'subs' && <Subscriptions />}
+    {tab === 'debts' && <Debts />}
     {tab === 'history' && <Card title="Bill payments, all months">
       {history.length ? <ul>{history.map(i => <DueRow key={i.id} item={i} />)}</ul> : <Empty>Paid bills are kept here.</Empty>}
     </Card>}
