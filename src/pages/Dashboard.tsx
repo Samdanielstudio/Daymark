@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { LuPencil, LuPlus } from 'react-icons/lu';
-import { addDays, fmtMonth, monthEnd, monthOf, monthStart, relDate, shiftMonth, today } from '../core/dates';
+import { LuBell, LuPencil, LuPlus } from 'react-icons/lu';
+import { addDays, fmtMonth, monthEnd, monthOf, monthStart, shiftMonth, today } from '../core/dates';
 import { itemsBetween, itemsInMonth, monthStats } from '../core/engine';
+import { dueAlerts } from '../core/platform';
 import { initials, money, useSettings } from '../core/settings';
 import { useStore } from '../core/store';
 import { useUI } from '../ui/context';
@@ -37,8 +38,7 @@ export function Dashboard() {
 
   const reminders = data.reminders.filter(r => r.status === 'open' && (current || monthOf(r.dueDate) === ui.month))
     .sort((a, b) => reminderState(a, data).rank - reminderState(b, data).rank);
-  const recent = data.items.filter(i => i.status === 'done' && i.doneAt && (current || monthOf(i.date) === ui.month))
-    .sort((a, b) => b.doneAt!.localeCompare(a.doneAt!)).slice(0, 6);
+  const alerts = dueAlerts(data);
 
   const add = (label: string, dialog: any) => <Button onClick={() => ui.open(dialog)}><LuPlus size={13} />{label}</Button>;
   const list = current ? todays : tasks;
@@ -78,19 +78,13 @@ export function Dashboard() {
 
     {/* Row 1: Bento KPI & Cashflow Grid */}
     <div className="grid grid-cols-1 gap-2.5 md:grid-cols-12">
-      <div className="grid grid-cols-2 gap-2.5 md:col-span-3 md:grid-cols-1">
+      <div className="flex flex-col md:col-span-3">
         <Stat
           variant="accent"
           label={current ? "Today's focus" : 'Month tasks'}
           value={current ? todaysDone : s.done}
           denom={current ? `${todays.length} DUE` : `${s.total} TOTAL`}
-        />
-        <Stat
-          label="Completed tasks"
-          value={s.done}
-          denom={s.total}
           hint={current ? (overdue.length ? `${overdue.length} overdue` : 'On track') : fmtMonth(ui.month)}
-          tone={current && overdue.length ? 'bad' : ''}
         />
       </div>
 
@@ -218,9 +212,22 @@ export function Dashboard() {
       </div>
     </div>
 
-    {/* Row 3: Overdue, Bills, Subscriptions, Vehicles, Recently Completed */}
+    {/* Row 3: All Reminders, Overdue, Bills, Subscriptions, Vehicles */}
     <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-12">
       <div className="flex min-w-0 flex-col gap-2.5 lg:col-span-6">
+        <Card title={`All reminders (${alerts.length})`}>
+          {alerts.length ? <ul>{alerts.map(a => <li key={a.key} className="border-b border-line last:border-0">
+            <button type="button" className="flex w-full items-center gap-3 py-2.5 text-left hover:bg-raised/40" onClick={() => ui.go(a.route)}>
+              <LuBell size={14} className="shrink-0 text-accent-strong" />
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-sm font-medium">{a.title}</div>
+                <div className="font-mono text-[11px] text-muted">{a.detail}</div>
+              </div>
+              <span className="font-mono text-[10px] uppercase tracking-wider text-muted">Open →</span>
+            </button>
+          </li>)}</ul>
+            : <Empty>No reminders due right now. Tasks with “Remind me”, bills, renewals, vehicle services, PUC &amp; debt dues appear here.</Empty>}
+        </Card>
         {current && overdue.length > 0 && <Card title={`Overdue (${overdue.length})`}>
           <ul>{overdue.slice(0, 5).map(i => <TaskRow key={i.id} item={i} data={data} />)}</ul>
           {overdue.length > 5 && <p className="pt-2 font-mono text-[11px] text-muted">Showing 5 of {overdue.length}.</p>}
@@ -228,18 +235,13 @@ export function Dashboard() {
         <Card title={current ? 'Upcoming bills' : 'Bills'} action={<ArrowPill label="Open finance" onClick={() => ui.go('money')} />}>
           {bills.length ? <ul>{bills.slice(0, 5).map(i => <DueRow key={i.id} item={i} />)}</ul> : <Empty action={add('Add bill', { kind: 'series', type: 'bill' })}>No bills due.</Empty>}
         </Card>
-        <Card title="Recently completed">
-          {recent.length ? <ul>{recent.map(i => <li key={i.id} className="flex items-center justify-between gap-3 border-b border-line py-2 text-sm last:border-0">
-            <span className="min-w-0 truncate">{i.title}</span><span className="shrink-0 font-mono text-[11px] text-muted">{relDate(i.paidOn || i.doneAt!.slice(0, 10))}</span></li>)}</ul>
-            : <Empty>Completed tasks and payments appear here.</Empty>}
-        </Card>
       </div>
       <div className="flex min-w-0 flex-col gap-2.5 lg:col-span-6">
         <Card title={current ? 'Subscription renewals' : 'Subscriptions'} action={<ArrowPill label="Open subscriptions" onClick={() => ui.go('subs')} />}>
           {subs.length ? <ul>{subs.slice(0, 5).map(i => <DueRow key={i.id} item={i} />)}</ul> : <Empty action={add('Add subscription', { kind: 'series', type: 'sub' })}>No renewals {current ? 'in the next 30 days' : 'this month'}.</Empty>}
         </Card>
-        <Card title="Vehicle maintenance" action={<ArrowPill label="Open vehicles" onClick={() => ui.go('vehicles')} />}>
-          {reminders.length ? <ul>{reminders.slice(0, 4).map(r => <ReminderRow key={r.id} r={r} data={data} />)}</ul>
+        <Card title={`Vehicle maintenance (${reminders.length})`} action={<ArrowPill label="Open vehicles" onClick={() => ui.go('vehicles')} />}>
+          {reminders.length ? <ul>{reminders.map(r => <ReminderRow key={r.id} r={r} data={data} />)}</ul>
             : <Empty action={add(data.vehicles.length ? 'Add reminder' : 'Add vehicle', { kind: data.vehicles.length ? 'reminder' : 'vehicle' })}>Nothing scheduled.</Empty>}
         </Card>
       </div>
