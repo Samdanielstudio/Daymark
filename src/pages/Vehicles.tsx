@@ -108,7 +108,7 @@ export function Vehicles() {
   const settings = useSettings();
   const ui = useUI();
   const [picked, setPicked] = useState('');
-  const [tab, setTab] = useState<'overview' | 'history' | 'odo' | 'puc' | 'cats'>('overview');
+  const [tab, setTab] = useState<'overview' | 'history' | 'odo' | 'puc' | 'insurance' | 'cats'>('overview');
   const [scope, setScope] = useState<'month' | 'year' | 'all'>('all');
   const [showRef, setShowRef] = useState(false);
   const [checklistOpen, setChecklistOpen] = useState(true);
@@ -285,6 +285,7 @@ export function Vehicles() {
         ['history', `History (${ev.serviceHistory.length + logs.length})`],
         ['odo', `Odometer Log (${odoEntries.length})`],
         ['puc', `PUC (${pucs.length})`],
+        ['insurance', 'Insurance'],
         ['cats', 'Categories'],
       ]}
     />
@@ -528,6 +529,45 @@ export function Vehicles() {
           No PUC certificates recorded for {v.name}.
         </Empty>}
     </Card>}
+
+    {tab === 'insurance' && (() => {
+      const insCatId = 'service-insurance-renewal';
+      const insReminders = data.reminders.filter(r => r.vehicleId === v.id && r.typeId === insCatId && r.status === 'open').sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999'));
+      const nextIns = insReminders[0];
+      const insDays = nextIns?.dueDate ? diffDays(t, nextIns.dueDate) : null;
+      const insLogs = logs.filter(l => l.typeId === insCatId);
+      return <div className="flex flex-col gap-3">
+        <Card title="Insurance renewal" action={<div className="flex gap-2">
+          <Button onClick={() => ui.open({ kind: 'log', vehicleId: v.id })}><LuPlus size={13} />Log renewal</Button>
+          <Button variant="primary" onClick={() => ui.open({ kind: 'reminder', vehicleId: v.id })}><LuPlus size={13} />Set due date</Button>
+        </div>}>
+          {nextIns?.dueDate && <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[2px] border border-line bg-bg p-3">
+            <div>
+              <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted">Current Insurance Status</div>
+              <div className="mt-1 font-mono text-sm text-fg">Renewal due {fmtDate(nextIns.dueDate)}{nextIns.notes ? ` · ${nextIns.notes}` : ''}</div>
+            </div>
+            <Badge tone={insDays! < 0 ? 'bad' : insDays! <= 30 ? 'warn' : 'good'}>
+              {insDays! < 0 ? `Expired (${-insDays!}d ago)` : insDays! <= 30 ? `Expiring in ${insDays!}d` : 'Valid'}
+            </Badge>
+          </div>}
+          {insReminders.length ? <ul>{insReminders.map(r => <ReminderRow key={r.id} r={r} data={data} />)}</ul>
+            : <Empty action={<Button onClick={() => ui.open({ kind: 'reminder', vehicleId: v.id })}>Add insurance reminder</Button>}>
+              No insurance renewal date set for {v.name}. Choose “Insurance renewal” as the type when adding the reminder.
+            </Empty>}
+        </Card>
+        {insLogs.length > 0 && <Card title="Past insurance renewals">
+          <ul>{insLogs.map(l => <li key={l.id} className="border-b border-line last:border-0">
+            <button type="button" className="flex w-full items-center justify-between gap-3 py-2.5 text-left" onClick={() => ui.open({ kind: 'log', id: l.id })}>
+              <div className="min-w-0">
+                <div className="text-sm font-medium text-fg">{l.vendor || 'Insurance renewal'}</div>
+                <div className="font-mono text-[11px] text-muted">{fmtDate(l.date)}{l.notes ? ` · ${l.notes}` : ''}</div>
+              </div>
+              <span className="font-mono text-sm tabular-nums text-fg">{money(l.cost)}</span>
+            </button>
+          </li>)}</ul>
+        </Card>}
+      </div>;
+    })()}
 
     {tab === 'cats' && <CategoryList kind="service" title="Maintenance types" />}
   </div>;
