@@ -125,7 +125,6 @@ export function Dashboard() {
 
   const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   const dateStr = now.toLocaleDateString([], { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase();
-  const longDateStr = now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const t = today();
   const current = ui.month === monthOf(t);
   const s = monthStats(data, ui.month);
@@ -188,8 +187,7 @@ export function Dashboard() {
     const customTitle = w.title;
     switch (w.type) {
       case 'greeting':
-        return <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-[2px] border border-line bg-surface/70 px-4 py-3 sm:px-5">
-          <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-accent-strong">{longDateStr}</span>
+        return <div className="rounded-[2px] border border-line bg-surface/70 px-4 py-3 text-center sm:px-5 sm:text-left">
           <p className="text-xs italic text-fg/85 sm:text-sm">&ldquo;{dailyQuote(t)}&rdquo;</p>
         </div>;
 
