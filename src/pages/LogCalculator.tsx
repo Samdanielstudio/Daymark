@@ -1,7 +1,9 @@
 /** Multi-sheet Excel-like expense log with a built-in side-by-side calculator. */
 import { useState } from 'react';
-import { LuArrowLeft, LuPencil, LuPlus, LuTrash2 } from 'react-icons/lu';
+import { LuArrowLeft, LuDownload, LuPencil, LuPlus, LuTrash2 } from 'react-icons/lu';
+import { saveFile } from '../core/platform';
 import { money, useSettings } from '../core/settings';
+import { workbook, type Cell, type Sheet } from '../core/xlsx';
 import { useUI } from '../ui/context';
 import { Button, Card, cx } from '../ui/kit';
 
@@ -150,6 +152,39 @@ export function LogCalculator() {
     ui.toast(`Added ${val} to ${active.name}`);
   };
 
+  const exportExcel = async () => {
+    const xlSheets: Sheet[] = sheets.map(s => {
+      const total = s.rows.reduce((n, r) => n + rowTotal(r), 0);
+      return {
+        name: s.name.slice(0, 31),
+        widths: [6, 30, 18, 10, 14, 16],
+        rows: [
+          ['#', 'Item / Description', 'Category', 'Qty', 'Price', 'Total'],
+          ...s.rows.map((r, i): Cell[] => [i + 1, r.item, r.category, Number(r.qty) || 0, { money: Number(r.price) || 0 }, { money: rowTotal(r) }]),
+          ['', '', '', '', 'Grand Total', { money: total }],
+        ],
+      };
+    });
+    const r = await saveFile('daymark-log-calculator.xlsx', workbook(xlSheets), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    if (r === 'saved') ui.toast(`Exported ${sheets.length} sheet${sheets.length > 1 ? 's' : ''} as Excel`);
+    else if (r === 'unavailable') ui.toast('Saving files is not available in this view');
+  };
+
+  const exportWord = async () => {
+    const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const sections = sheets.map(s => {
+      const total = s.rows.reduce((n, r) => n + rowTotal(r), 0);
+      const body = s.rows.map((r, i) =>
+        `<tr><td>${i + 1}</td><td>${esc(r.item)}</td><td>${esc(r.category)}</td><td style="text-align:right">${esc(r.qty)}</td><td style="text-align:right">${esc(r.price || '0')}</td><td style="text-align:right">${esc(money(rowTotal(r)))}</td></tr>`,
+      ).join('');
+      return `<h2>${esc(s.name)}</h2><table border="1" cellspacing="0" cellpadding="6" style="border-collapse:collapse;width:100%;margin-bottom:18px"><thead><tr><th>#</th><th>Item / Description</th><th>Category</th><th>Qty</th><th>Price</th><th>Total</th></tr></thead><tbody>${body}<tr><td colspan="5" style="text-align:right"><b>Grand Total</b></td><td style="text-align:right"><b>${esc(money(total))}</b></td></tr></tbody></table>`;
+    }).join('');
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>Log Calculator</title></head><body style="font-family:Segoe UI,Arial,sans-serif"><h1>Daymark · Log Calculator</h1>${sections}</body></html>`;
+    const r = await saveFile('daymark-log-calculator.doc', html, 'application/msword');
+    if (r === 'saved') ui.toast('Exported as Word document');
+    else if (r === 'unavailable') ui.toast('Saving files is not available in this view');
+  };
+
   const keys = ['C', '⌫', '÷', '×', '7', '8', '9', '−', '4', '5', '6', '+', '1', '2', '3', '=', '0', '.'];
   const cellCls = 'w-full rounded-[2px] border border-transparent bg-transparent px-2 py-1.5 text-sm text-fg outline-none focus:border-accent focus:bg-bg';
 
@@ -169,7 +204,9 @@ export function LogCalculator() {
         >{s.name}</button>;
       })}
       <Button variant="quiet" className="!min-h-8 !px-2.5 !text-[10px]" onClick={addSheet}><LuPlus size={12} />New sheet</Button>
-      <div className="ml-auto flex items-center gap-1">
+      <div className="ml-auto flex flex-wrap items-center gap-1">
+        <Button variant="quiet" className="!min-h-8 !px-2 !text-[10px]" onClick={exportExcel}><LuDownload size={12} />Excel</Button>
+        <Button variant="quiet" className="!min-h-8 !px-2 !text-[10px]" onClick={exportWord}><LuDownload size={12} />Word</Button>
         {renaming ? (
           <>
             <input
