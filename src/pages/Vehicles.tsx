@@ -108,9 +108,10 @@ export function Vehicles() {
   const settings = useSettings();
   const ui = useUI();
   const [picked, setPicked] = useState('');
-  const [tab, setTab] = useState<'overview' | 'components' | 'history' | 'odo' | 'puc' | 'cats'>('overview');
+  const [tab, setTab] = useState<'overview' | 'history' | 'odo' | 'puc' | 'cats'>('overview');
   const [scope, setScope] = useState<'month' | 'year' | 'all'>('all');
   const [showRef, setShowRef] = useState(false);
+  const [checklistOpen, setChecklistOpen] = useState(true);
 
   const hasTvs = data.vehicles.some(x => canonicalVehicleKey(x) === 'profile:tvs-apache-rtr-160-4v')
     && data.vehicles.some(x => canonicalVehicleKey(x) === 'profile:tvs-jupiter');
@@ -272,8 +273,7 @@ export function Vehicles() {
       value={tab}
       onChange={setTab}
       options={[
-        ['overview', 'Overview'],
-        ['components', `Component Tracker (${ev.trackedReplacements.length})`],
+        ['overview', 'General Service'],
         ['history', `History (${ev.serviceHistory.length + logs.length})`],
         ['odo', `Odometer Log (${odoEntries.length})`],
         ['puc', `PUC (${pucs.length})`],
@@ -285,74 +285,119 @@ export function Vehicles() {
       {/* Primary user interaction: Enter latest odometer reading */}
       <OdometerQuickCard key={v.id} vehicleId={v.id} vehicleName={v.name} currentKm={ev.currentOdometer} data={data} />
 
-      {/* Next 30–60 Days: Coming Up */}
+      {/* Single Expandable Upcoming General Service Package */}
       <Card
-        title={`Coming Up · Next ${forecastDays} Days`}
-        action={ev.nextService && <Badge tone={healthTone(ev.nextService.statusLabel)}>{ev.nextService.label}</Badge>}
+        title="Upcoming General Service"
+        action={ev.nextService && <Badge tone={healthTone(ev.nextService.statusLabel)}>{ev.nextService.statusLabel}</Badge>}
       >
         {!profile ? (
           <Empty action={<Button onClick={() => ui.open({ kind: 'vehicle', id: v.id })}>Link maintenance profile</Button>}>
-            Link this vehicle to a backend maintenance profile to get automatic odometer and time-based predictions.
+            Link this vehicle to a backend maintenance profile to get automatic odometer and time-based service schedules.
           </Empty>
         ) : (ev.needsVariantConfirmation || ev.schedulePendingVerification) ? (
           <Empty action={<Button variant="primary" onClick={() => ui.open({ kind: 'variant-confirm', vehicleId: v.id })}>Confirm variant</Button>}>
-            Maintenance alerts are paused until the exact model variant is confirmed.
+            Service schedule is paused until the exact model variant is confirmed.
           </Empty>
-        ) : ev.comingUp.length === 0 ? (
+        ) : !ev.nextService ? (
           <div className="flex items-center gap-2.5 py-2 text-sm text-fg">
             <LuCheck size={16} className="shrink-0 text-accent-strong" />
-            <span>Your vehicle is currently up to date. No immediate maintenance required.</span>
+            <span>Your vehicle is currently up to date. No upcoming service scheduled.</span>
           </div>
-        ) : (
-          <ul className="divide-y divide-line">
-            {ev.comingUp.map(item => (
-              <li key={item.componentId} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-1 last:pb-1">
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-medium text-fg">{item.componentName}</span>
-                    <Badge tone={itemTone(item.urgency)}>{item.status}</Badge>
-                    <Badge>{item.actionLabel}</Badge>
-                    {item.isRoutineReminder && <Badge>Routine</Badge>}
-                  </div>
-                  <div className="mt-1 font-mono text-[11px] text-muted">{item.summaryText}</div>
+        ) : (() => {
+          const ns = ev.nextService;
+          const pkgItems = ev.components.filter(c => c.followsServiceSchedule || (ns.dueKm !== null && c.nextDueOdometer !== null && c.nextDueOdometer <= ns.dueKm && !c.isRoutineReminder));
+          const doneInPkg = pkgItems.filter(c => c.lastServiceOdometer !== null && ns.startKm !== null && c.lastServiceOdometer >= ns.startKm && c.lastServiceDate >= ns.startDate).length;
+          return <div className="flex flex-col gap-3">
+            <div className="grid grid-cols-2 gap-3 rounded-[2px] border border-line bg-bg/60 p-3 sm:grid-cols-4">
+              <div>
+                <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted">Next Service</div>
+                <div className="mt-0.5 text-sm font-medium text-fg">{ns.label}</div>
+              </div>
+              <div>
+                <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted">Target</div>
+                <div className="mt-0.5 font-mono text-sm font-medium tabular-nums text-fg">{ns.dueKm !== null ? `${ns.dueKm.toLocaleString('en-IN')} km` : '–'}</div>
+              </div>
+              <div>
+                <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted">Remaining</div>
+                <div className={cx('mt-0.5 font-mono text-sm font-medium tabular-nums', ns.remainingKm !== null && ns.remainingKm < 0 ? 'text-bad' : 'text-fg')}>
+                  {ns.remainingKm !== null ? (ns.remainingKm < 0 ? `${Math.abs(ns.remainingKm).toLocaleString('en-IN')} km overdue` : `${ns.remainingKm.toLocaleString('en-IN')} km`) : '–'}
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <Button className="!min-h-8 !px-2.5 !text-[10px]" onClick={() => ui.open({
-                    kind: 'component-action',
-                    vehicleId: v.id,
-                    componentId: item.componentId,
-                    name: item.componentName,
-                    defaultAction: item.action,
-                  })}><LuCheck size={12} />Done</Button>
-                  <Button variant="quiet" className="!min-h-8 !px-2.5 !text-[10px]" onClick={() => ui.open({
-                    kind: 'defer-component',
-                    vehicleId: v.id,
-                    componentId: item.componentId,
-                    name: item.componentName,
-                    suggestedKm: item.nextDueOdometer ? item.nextDueOdometer + 250 : undefined,
-                  })}><LuClock size={12} />Defer</Button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-        {deferredItems.length > 0 && (
-          <details className="mt-3 border-t border-line pt-2.5">
-            <summary className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted">
-              Deferred alerts ({deferredItems.length})
-            </summary>
-            <ul className="mt-2 divide-y divide-line/60">
-              {deferredItems.map(d => <li key={d.componentId} className="flex items-center justify-between gap-2 py-2 text-xs">
-                <span className="text-muted">
-                  {d.componentName} · snoozed until {[d.deferredUntilDate && fmtDate(d.deferredUntilDate), d.deferredUntilKm && `${d.deferredUntilKm.toLocaleString('en-IN')} km`].filter(Boolean).join(' / ')}
-                </span>
-                <Button variant="quiet" className="!min-h-7 !px-2 !text-[10px]" onClick={() => { A.clearComponentDeferral(v.id, d.componentId); ui.toast('Alert restored'); }}>
-                  Restore
-                </Button>
-              </li>)}
-            </ul>
-          </details>
-        )}
+              </div>
+              <div>
+                <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted">Or By Date</div>
+                <div className="mt-0.5 font-mono text-sm text-fg">{ns.dueDate ? fmtDate(ns.dueDate) : '–'}</div>
+              </div>
+            </div>
+
+            <div>
+              <div className="mb-1.5 flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.12em] text-muted">
+                <span>Service Checklist Progress</span>
+                <span className="tabular-nums text-fg">{doneInPkg} of {pkgItems.length} completed</span>
+              </div>
+              <Bar value={ns.progress} max={1} tone={ns.urgency === 'overdue' ? 'stone' : 'accent'} />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                aria-expanded={checklistOpen}
+                onClick={() => setChecklistOpen(o => !o)}
+                className="font-mono text-[11px] uppercase tracking-[0.12em] text-accent-strong hover:underline"
+              >
+                {checklistOpen ? 'Hide service checklist ▲' : `Show service checklist (${pkgItems.length}) ▼`}
+              </button>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="quiet" className="!min-h-8 !text-[10px]" onClick={() => setTab('history')}>View Maintenance History</Button>
+                <Button variant="primary" className="!min-h-8 !text-[10px]" onClick={() => ui.open({
+                  kind: 'service-event',
+                  vehicleId: v.id,
+                  prefillMilestoneId: ns.milestoneId,
+                })}><LuCheck size={12} />Mark General Service Completed</Button>
+              </div>
+            </div>
+
+            {checklistOpen && (
+              <ul className="divide-y divide-line border-t border-line pt-1">
+                {pkgItems.map(item => (
+                  <li key={item.componentId} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-medium text-fg">{item.componentName}</span>
+                        <Badge tone={item.isReplacement ? 'warn' : 'plain'}>{item.actionLabel}</Badge>
+                      </div>
+                      <div className="mt-0.5 text-xs text-muted">{item.ruleText}</div>
+                    </div>
+                    <Button variant="quiet" className="!min-h-7 !px-2 !text-[10px]" onClick={() => ui.open({
+                      kind: 'component-action',
+                      vehicleId: v.id,
+                      componentId: item.componentId,
+                      name: item.componentName,
+                      defaultAction: item.action,
+                    })}>Record</Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {deferredItems.length > 0 && (
+              <details className="border-t border-line pt-2.5">
+                <summary className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted">
+                  Deferred items ({deferredItems.length})
+                </summary>
+                <ul className="mt-2 divide-y divide-line/60">
+                  {deferredItems.map(d => <li key={d.componentId} className="flex items-center justify-between gap-2 py-2 text-xs">
+                    <span className="text-muted">
+                      {d.componentName} · snoozed until {[d.deferredUntilDate && fmtDate(d.deferredUntilDate), d.deferredUntilKm && `${d.deferredUntilKm.toLocaleString('en-IN')} km`].filter(Boolean).join(' / ')}
+                    </span>
+                    <Button variant="quiet" className="!min-h-7 !px-2 !text-[10px]" onClick={() => { A.clearComponentDeferral(v.id, d.componentId); ui.toast('Alert restored'); }}>
+                      Restore
+                    </Button>
+                  </li>)}
+                </ul>
+              </details>
+            )}
+          </div>;
+        })()}
       </Card>
 
       {/* Compact Stats Row */}
@@ -363,54 +408,6 @@ export function Vehicles() {
         <Stat label="PUC status" value={latestPuc ? (pucDays! < 0 ? 'Expired' : `${pucDays}d left`) : '–'} tone={latestPuc ? (pucDays! < 0 ? 'bad' : pucDays! <= 30 ? 'warn' : 'good') : undefined} hint={latestPuc ? `Expires ${fmtDate(latestPuc.expiryDate)}` : 'No PUC added'} />
       </div>
     </>}
-
-    {tab === 'components' && (
-      <Card title={`Component Replacement Tracker · ${v.name}`} action={<Button onClick={() => setShowRef(true)}><LuBookOpen size={13} />Full database</Button>}>
-        <p className="mb-3 font-mono text-[11px] text-muted">
-          Wear items (tyres, brake pads/shoes, clutch, battery) use condition-based replacement — never invented fixed kilometre intervals.
-        </p>
-        {ev.trackedReplacements.length ? (
-          <ul className="divide-y divide-line">
-            {ev.trackedReplacements.map(item => (
-              <li key={item.id} className="py-3 first:pt-1 last:pb-1">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-medium text-fg">{item.name}</span>
-                      <Badge tone={item.conditionBased ? 'plain' : itemTone(item.urgency)}>
-                        {item.conditionBased ? 'Condition-based' : item.status}
-                      </Badge>
-                    </div>
-                    <p className="mt-1 text-xs text-muted">{item.notes}</p>
-                    <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[10px] text-muted">
-                      <span>Last: <strong className="text-fg">{item.lastOdometer !== null ? `${item.lastOdometer.toLocaleString('en-IN')} km${item.lastDate ? ` · ${fmtDate(item.lastDate)}` : ''}` : 'Not recorded'}</strong></span>
-                      {item.kmSinceLast !== null && <span>Distance run: <strong className="text-fg">{item.kmSinceLast.toLocaleString('en-IN')} km</strong></span>}
-                      {!item.conditionBased && item.intervalKm && <span>Interval: <strong className="text-fg">{item.intervalKm.toLocaleString('en-IN')} km{item.intervalMonths ? ` / ${item.intervalMonths}m` : ''}</strong></span>}
-                      {!item.conditionBased && item.nextDueOdometer !== null && <span>Next due: <strong className="text-fg">{item.nextDueOdometer.toLocaleString('en-IN')} km</strong></span>}
-                    </div>
-                    {item.history.length > 0 && (
-                      <details className="mt-2">
-                        <summary className="font-mono text-[10px] uppercase tracking-wider text-accent-strong">Replacement history ({item.history.length})</summary>
-                        <ul className="mt-1 space-y-0.5 pl-2 font-mono text-[10px] text-muted">
-                          {item.history.map((h, i) => <li key={i}>{fmtDate(h.date)} · {h.odometer.toLocaleString('en-IN')} km · {h.action}{h.notes ? ` · ${h.notes}` : ''}</li>)}
-                        </ul>
-                      </details>
-                    )}
-                  </div>
-                  <Button className="!min-h-8 !px-2.5 !text-[10px]" onClick={() => ui.open({
-                    kind: 'component-action',
-                    vehicleId: v.id,
-                    componentId: item.componentId,
-                    name: item.name,
-                    defaultAction: 'replace',
-                  })}><LuWrench size={12} />Record</Button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        ) : <Empty>Link a vehicle profile to track manufacturer-specific components.</Empty>}
-      </Card>
-    )}
 
     {tab === 'history' && <>
       <Card title="Permanent service history" action={<Button variant="primary" onClick={() => ui.open({ kind: 'service-event', vehicleId: v.id })}><LuWrench size={13} />Record Service</Button>}>

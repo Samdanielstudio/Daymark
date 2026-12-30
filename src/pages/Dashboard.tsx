@@ -154,15 +154,13 @@ export function Dashboard() {
         key: `svc-${ev.vehicle.id}-${ev.nextService.milestoneId}`,
         vehicle: ev.vehicle.name,
         task: ev.nextService.label,
-        detail: [ev.nextService.dueKm ? `${ev.nextService.dueKm.toLocaleString('en-IN')} km` : '', ev.nextService.dueDate ? fmtDate(ev.nextService.dueDate) : ''].filter(Boolean).join(' · '),
+        detail: [
+          ev.nextService.dueKm ? `${ev.nextService.dueKm.toLocaleString('en-IN')} km` : '',
+          ev.nextService.remainingKm !== null ? (ev.nextService.remainingKm < 0 ? `${Math.abs(ev.nextService.remainingKm).toLocaleString('en-IN')} km overdue` : `${ev.nextService.remainingKm.toLocaleString('en-IN')} km left`) : '',
+          ev.nextService.dueDate ? fmtDate(ev.nextService.dueDate) : '',
+        ].filter(Boolean).join(' · '),
         urgency: urg,
       });
-    }
-    for (const c of ev.alerts) {
-      if (c.isRoutineReminder) continue;
-      if (!c.isReplacement && c.priority !== 'high' && c.urgency !== 'overdue') continue;
-      const urg = c.urgency === 'overdue' ? 'overdue' : (c.urgency === 'due' || c.urgency === 'due-soon') ? 'due' : 'upcoming';
-      importantVehAlerts.push({ key: c.alertKey, vehicle: ev.vehicle.name, task: `${c.componentName} (${c.actionLabel})`, detail: c.summaryText, urgency: urg });
     }
   }
   importantVehAlerts.sort((a, b) => ({ overdue: 0, due: 1, upcoming: 2 }[a.urgency] - { overdue: 0, due: 1, upcoming: 2 }[b.urgency]));
