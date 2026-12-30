@@ -112,6 +112,9 @@ export function Vehicles() {
   const [scope, setScope] = useState<'month' | 'year' | 'all'>('all');
   const [showRef, setShowRef] = useState(false);
   const [checklistOpen, setChecklistOpen] = useState(true);
+  const [insFrom, setInsFrom] = useState('');
+  const [insTill, setInsTill] = useState('');
+  const [insNote, setInsNote] = useState('');
 
   const hasTvs = data.vehicles.some(x => canonicalVehicleKey(x) === 'profile:tvs-apache-rtr-160-4v')
     && data.vehicles.some(x => canonicalVehicleKey(x) === 'profile:tvs-jupiter');
@@ -535,37 +538,61 @@ export function Vehicles() {
       const insReminders = data.reminders.filter(r => r.vehicleId === v.id && r.typeId === insCatId && r.status === 'open').sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999'));
       const nextIns = insReminders[0];
       const insDays = nextIns?.dueDate ? diffDays(t, nextIns.dueDate) : null;
-      const insLogs = logs.filter(l => l.typeId === insCatId);
+      const parseFrom = (notes?: string) => notes?.match(/From:\s*(\d{4}-\d{2}-\d{2})/)?.[1] || '';
+      const fromDate = parseFrom(nextIns?.notes);
+      const saveIns = () => {
+        if (!insTill) { ui.toast('Select a Till date'); return; }
+        const noteText = [insFrom ? `From: ${insFrom}` : '', insNote.trim()].filter(Boolean).join(' · ');
+        A.saveReminder({
+          id: nextIns?.id ?? A.uid(),
+          vehicleId: v.id,
+          typeId: insCatId,
+          dueDate: insTill,
+          dueKm: 0,
+          everyMonths: 12,
+          everyKm: 0,
+          notes: noteText,
+          status: 'open',
+        });
+        setInsFrom('');
+        setInsTill('');
+        setInsNote('');
+        ui.toast('Insurance dates saved');
+      };
+      const inputCls = 'min-h-10 w-full rounded-[2px] border border-line bg-bg px-3 font-mono text-xs text-fg outline-none focus:border-accent';
       return <div className="flex flex-col gap-3">
-        <Card title="Insurance renewal" action={<div className="flex gap-2">
-          <Button onClick={() => ui.open({ kind: 'log', vehicleId: v.id })}><LuPlus size={13} />Log renewal</Button>
-          <Button variant="primary" onClick={() => ui.open({ kind: 'reminder', vehicleId: v.id })}><LuPlus size={13} />Set due date</Button>
-        </div>}>
+        <Card title="Vehicle Insurance">
           {nextIns?.dueDate && <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[2px] border border-line bg-bg p-3">
             <div>
-              <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted">Current Insurance Status</div>
-              <div className="mt-1 font-mono text-sm text-fg">Renewal due {fmtDate(nextIns.dueDate)}{nextIns.notes ? ` · ${nextIns.notes}` : ''}</div>
+              <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted">Current Insurance</div>
+              <div className="mt-1 font-mono text-sm text-fg">
+                {fromDate ? `${fmtDate(fromDate)} → ` : 'Till '}{fmtDate(nextIns.dueDate)}
+              </div>
+              {nextIns.notes && <div className="mt-0.5 text-xs text-muted">{nextIns.notes.replace(/From:\s*\d{4}-\d{2}-\d{2}\s*·?\s*/, '')}</div>}
             </div>
             <Badge tone={insDays! < 0 ? 'bad' : insDays! <= 30 ? 'warn' : 'good'}>
-              {insDays! < 0 ? `Expired (${-insDays!}d ago)` : insDays! <= 30 ? `Expiring in ${insDays!}d` : 'Valid'}
+              {insDays! < 0 ? `Expired (${-insDays!}d ago)` : insDays! <= 30 ? `Renew in ${insDays!}d` : `Valid (${insDays}d left)`}
             </Badge>
           </div>}
-          {insReminders.length ? <ul>{insReminders.map(r => <ReminderRow key={r.id} r={r} data={data} />)}</ul>
-            : <Empty action={<Button onClick={() => ui.open({ kind: 'reminder', vehicleId: v.id })}>Add insurance reminder</Button>}>
-              No insurance renewal date set for {v.name}. Choose “Insurance renewal” as the type when adding the reminder.
-            </Empty>}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1.5 block font-mono text-[10px] uppercase tracking-[0.12em] text-muted">From date</label>
+              <input type="date" className={inputCls} value={insFrom} onChange={(e: any) => setInsFrom(e.target.value)} />
+            </div>
+            <div>
+              <label className="mb-1.5 block font-mono text-[10px] uppercase tracking-[0.12em] text-muted">Till date (renew before) *</label>
+              <input type="date" className={inputCls} value={insTill} onChange={(e: any) => setInsTill(e.target.value)} />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="mb-1.5 block font-mono text-[10px] uppercase tracking-[0.12em] text-muted">Insurer / Policy # (optional)</label>
+              <input className={inputCls} placeholder="e.g. Acko / Policy #12345" value={insNote} onChange={(e: any) => setInsNote(e.target.value)} />
+            </div>
+          </div>
+          <div className="mt-3 flex justify-end gap-2">
+            {nextIns && <Button variant="danger" className="!min-h-9 !text-[10px]" onClick={() => { A.deleteReminder(nextIns.id); ui.toast('Insurance removed'); }}>Remove</Button>}
+            <Button variant="primary" className="!min-h-9 !text-[10px]" onClick={saveIns}>{nextIns ? 'Update Insurance Dates' : 'Save Insurance Dates'}</Button>
+          </div>
         </Card>
-        {insLogs.length > 0 && <Card title="Past insurance renewals">
-          <ul>{insLogs.map(l => <li key={l.id} className="border-b border-line last:border-0">
-            <button type="button" className="flex w-full items-center justify-between gap-3 py-2.5 text-left" onClick={() => ui.open({ kind: 'log', id: l.id })}>
-              <div className="min-w-0">
-                <div className="text-sm font-medium text-fg">{l.vendor || 'Insurance renewal'}</div>
-                <div className="font-mono text-[11px] text-muted">{fmtDate(l.date)}{l.notes ? ` · ${l.notes}` : ''}</div>
-              </div>
-              <span className="font-mono text-sm tabular-nums text-fg">{money(l.cost)}</span>
-            </button>
-          </li>)}</ul>
-        </Card>}
       </div>;
     })()}
 
