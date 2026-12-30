@@ -1,17 +1,21 @@
 /** IndexedDB persistence. One object store per table; only changed records are written. */
 import { emptyData, TABLES, type Data } from './types';
+import { profileDbName } from './profiles';
 
-const NAME = 'life-os';
 const VERSION = 3; // bump and add an upgrade step below; never drop existing stores
 let handle: IDBDatabase | null = null;
+let currentName = '';
 
 const req = <T>(r: IDBRequest<T>) => new Promise<T>((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 const done = (t: IDBTransaction) => new Promise<void>((ok, no) => {
   t.oncomplete = () => ok(); t.onerror = () => no(t.error); t.onabort = () => no(t.error);
 });
 
-export async function openDb() {
-  const r = indexedDB.open(NAME, VERSION);
+export async function openDb(name: string = profileDbName()) {
+  if (handle && currentName === name) return;
+  if (handle) { handle.close(); handle = null; }
+  currentName = name;
+  const r = indexedDB.open(name, VERSION);
   r.onupgradeneeded = () => {
     const db = r.result;
     for (const t of [...TABLES, 'meta', 'snapshots']) if (!db.objectStoreNames.contains(t)) db.createObjectStore(t, { keyPath: 'id' });

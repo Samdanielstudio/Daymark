@@ -4,8 +4,10 @@ import { monthOf, today } from './core/dates';
 import { isCloudConfigured, useCloudStatus } from './core/cloud';
 import { monthStats } from './core/engine';
 import { dueAlerts, notifyDue } from './core/platform';
+import { useProfiles } from './core/profiles';
 import { initials, money, useSettings } from './core/settings';
 import { useStore } from './core/store';
+import { ProfileSwitcherModal } from './ui/profileSwitcher';
 import { Calendar } from './pages/Calendar';
 import { Dashboard } from './pages/Dashboard';
 import { Money } from './pages/Money';
@@ -42,13 +44,14 @@ function ConfirmDialog({ c, onClose }: { c: Confirm; onClose: () => void }) {
 export function App() {
   const { data, ready, persistent, error } = useStore();
   const settings = useSettings();
+  const { active: activeProfile } = useProfiles();
   const cloud = useCloudStatus();
   const [route, setRoute] = useState(fromHash());
   const [month, setMonth] = useState(monthOf(today()));
   const [dialog, setDialog] = useState(null as { d: Dialog; n: number } | null);
   const [confirm, setConfirm] = useState(null as Confirm | null);
   const [toast, setToast] = useState(null as { text: string; n: number } | null);
-  const [panel, setPanel] = useState('' as '' | 'search' | 'bell' | 'more');
+  const [panel, setPanel] = useState('' as '' | 'search' | 'bell' | 'more' | 'profiles');
   const [, tick] = useState(0);
 
   const go = useCallback((r: string) => {
@@ -136,12 +139,12 @@ export function App() {
             <IconButton label="Search" onClick={() => setPanel('search')}><LuSearch size={16} /></IconButton>
             <IconButton label={`Reminders: ${alerts.length}`} className="relative" onClick={() => setPanel('bell')}><LuBell size={16} />
               {alerts.length > 0 && <span className="absolute right-1 top-1 grid min-w-4 place-items-center rounded-[2px] bg-accent px-1 font-mono text-[9px] font-bold text-ink">{alerts.length > 9 ? '9+' : alerts.length}</span>}</IconButton>
-            <button type="button" onClick={() => open({ kind: 'profile' })} title="Edit profile"
+            <button type="button" onClick={() => setPanel('profiles')} title="Switch profile"
               className="ml-1 hidden items-center gap-2 border-l border-line pl-3 text-left transition-colors hover:opacity-80 sm:flex">
-              <span className="grid size-7 place-items-center rounded-full border border-line bg-raised font-mono text-[10px] font-semibold uppercase text-fg">{initials(settings.profileName)}</span>
+              <span className="grid size-7 place-items-center rounded-full font-mono text-[10px] font-semibold uppercase text-ink" style={{ background: activeProfile.color }}>{initials(activeProfile.displayName)}</span>
               <div className="flex flex-col leading-none">
-                <span className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-fg">{settings.profileName || 'Samdaniel'}</span>
-                <span className="mt-0.5 font-mono text-[9px] uppercase tracking-[0.1em] text-muted">Edit profile</span>
+                <span className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-fg">{activeProfile.displayName}</span>
+                <span className="mt-0.5 font-mono text-[9px] uppercase tracking-[0.1em] text-muted">Switch profile</span>
               </div>
             </button>
           </div>
@@ -150,7 +153,7 @@ export function App() {
       <main className="page mx-auto max-w-7xl px-4 py-4 md:px-6 md:py-5">
         {(!persistent || error) && <p role="alert" className="mb-4 rounded-[2px] border border-warn/40 bg-surface p-3 font-mono text-xs text-warn">
           {error || 'This view does not allow storage, so changes will be lost when you close it. Open Daymark in a normal browser window.'}</p>}
-        <Page {...pageProps} />
+        <Page key={activeProfile.id} {...pageProps} />
       </main>
     </div>
     <nav className="safe-bottom fixed inset-x-0 bottom-0 z-30 flex items-stretch border-t border-line bg-surface md:hidden" aria-label="Main">
@@ -162,6 +165,7 @@ export function App() {
     </nav>
     {panel === 'more' && <Modal title="More" onClose={() => setPanel('')}><div className="flex flex-col gap-1">{MODULES.slice(4).map(nav)}</div></Modal>}
     {panel === 'search' && <Search onClose={() => setPanel('')} />}
+    {panel === 'profiles' && <ProfileSwitcherModal onClose={() => setPanel('')} />}
     {panel === 'bell' && <Modal title="Due now" onClose={() => setPanel('')}>
       {alerts.length ? <ul>{alerts.map(a => <li key={a.key} className="border-b border-line last:border-0"><button type="button" className="w-full py-2.5 text-left" onClick={() => go(a.route)}>
         <span className="block text-sm">{a.title}</span><span className="block font-mono text-[11px] text-muted">{a.detail}</span></button></li>)}</ul>
