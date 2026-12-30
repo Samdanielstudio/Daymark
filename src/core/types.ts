@@ -4,12 +4,19 @@ export type ISODate = string; // YYYY-MM-DD, local calendar date
 export type Month = string;   // YYYY-MM
 
 export type CategoryKind = 'task' | 'type' | 'expense' | 'income' | 'service';
-export interface Category { id: ID; kind: CategoryKind; name: string; order: number; archived?: boolean }
+export type TaskGroup = 'household' | 'personal';
+export interface Category { id: ID; kind: CategoryKind; name: string; order: number; archived?: boolean; group?: TaskGroup }
 export interface Activity { id: ID; categoryId: ID; name: string }
 
-export type Freq = 'none' | 'daily' | 'weekly' | 'monthly' | 'quarterly' | 'yearly' | 'custom';
+export type Freq = 'none' | 'daily' | 'weekly' | 'multi_weekly' | 'monthly' | 'multi_monthly' | 'quarterly' | 'yearly' | 'custom';
 export type Unit = 'day' | 'week' | 'month' | 'year';
-export interface Recurrence { freq: Freq; interval?: number; unit?: Unit; weekdays?: number[]; until?: ISODate }
+export interface Recurrence {
+  freq: Freq; interval?: number; unit?: Unit; weekdays?: number[]; until?: ISODate;
+  /** Repetitions per week (2-6) or per month for multi_weekly / multi_monthly. */
+  count?: number;
+  /** Specific days of the month (1-31) for multi_monthly. */
+  monthDays?: number[];
+}
 
 export type Priority = 'low' | 'medium' | 'high';
 export type Kind = 'task' | 'bill' | 'sub';
@@ -20,6 +27,7 @@ export interface Details {
   title: string; description: string; categoryId: ID; typeId: ID; priority: Priority; notes: string;
   amount: number; provider: string; method: string;
   remind: boolean; remindDays: number; remindTime: string;
+  preferredTime?: string; durationMinutes?: number; assignedTo?: string;
 }
 export interface Series extends Details {
   id: ID; kind: Kind; rec: Recurrence; start: ISODate;

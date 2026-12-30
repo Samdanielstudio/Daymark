@@ -19,6 +19,8 @@ export function TaskRow({ item, data, showDate = true }: { item: Item & { projec
       <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted">
         <span>{catName(data, item.categoryId)}</span>
         {showDate && <span className={late ? 'text-bad' : ''}>{relDate(item.date)}</span>}
+        {item.preferredTime && <span className="font-mono text-[11px]">{item.preferredTime}</span>}
+        {item.durationMinutes ? <span className="font-mono text-[11px]">{item.durationMinutes} min</span> : null}
         {item.rec !== 'none' && <LuRepeat aria-label="Repeating" />}
         {item.remind && <LuBell aria-label="Reminder set" />}
         {item.status === 'skipped' && <span>Skipped</span>}

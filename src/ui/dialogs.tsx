@@ -23,9 +23,20 @@ const catField = (d: Data, key: string, label: string, kind: CategoryKind, keep?
   ({ key, label, type: 'select', half: true, options: options(d, kind, keep, none), onAdd: n => A.addCategory(kind, n) });
 
 export const repeatLabel = (r: Recurrence) => {
+  const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  if (r.freq === 'multi_weekly') {
+    const c = r.count || r.weekdays?.length || 2;
+    const days = r.weekdays?.length ? [...r.weekdays].sort().map(i => dayNames[i]).join(', ') : 'auto-distributed';
+    return `${c}×/week · ${days}`;
+  }
+  if (r.freq === 'multi_monthly') {
+    const c = r.count || r.monthDays?.length || 2;
+    const days = r.monthDays?.length ? `days ${[...r.monthDays].sort((a, b) => a - b).join(', ')}` : 'auto-distributed';
+    return `${c}×/month · ${days}`;
+  }
   if (r.freq !== 'custom') return { none: 'One-time', daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly', quarterly: 'Quarterly', yearly: 'Yearly' }[r.freq];
   if (r.unit === 'week' && r.weekdays?.length) {
-    const days = [...r.weekdays].sort().map(i => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][i]).join(', ');
+    const days = [...r.weekdays].sort().map(i => dayNames[i]).join(', ');
     return (r.interval || 1) > 1 ? `Every ${r.interval} weeks on ${days}` : `Every ${days}`;
   }
   return `Every ${r.interval || 1} ${r.unit || 'day'}s`;
@@ -39,12 +50,19 @@ const REMIND: Field[] = [
 ];
 const repeatFields = (freqs: [string, string][]): Field[] => [
   { key: 'freq', label: 'Repeats', type: 'select', options: freqs, half: true },
+  { key: 'count', label: 'Times per week', type: 'select', half: true, show: v => v.freq === 'multi_weekly', options: [['2', 'Twice per week'], ['3', '3 times per week'], ['4', '4 times per week'], ['5', '5 times per week'], ['6', '6 times per week']] },
+  { key: 'count', label: 'Times per month', type: 'number', half: true, show: v => v.freq === 'multi_monthly', hint: 'Leave days blank to auto-distribute' },
+  { key: 'monthDaysText', label: 'Days of month (optional)', half: true, show: v => v.freq === 'multi_monthly', placeholder: 'e.g. 1, 15' },
+  { key: 'weekdays', label: 'Specific weekdays (optional)', type: 'weekdays', show: v => v.freq === 'multi_weekly' },
   { key: 'interval', label: 'Every', type: 'number', half: true, show: v => v.freq === 'custom' },
   { key: 'unit', label: 'Unit', type: 'select', half: true, show: v => v.freq === 'custom', options: [['day', 'Days'], ['week', 'Weeks'], ['month', 'Months'], ['year', 'Years']] },
   { key: 'weekdays', label: 'On these days (optional)', type: 'weekdays', show: v => v.freq === 'custom' && v.unit === 'week' },
   { key: 'until', label: 'Ends on (optional)', type: 'date', half: true, show: v => v.freq !== 'none' },
 ];
-const ALL_FREQ: [string, string][] = [['none', 'One-time'], ['daily', 'Daily'], ['weekly', 'Weekly'], ['monthly', 'Monthly'], ['yearly', 'Yearly'], ['custom', 'Custom']];
+const ALL_FREQ: [string, string][] = [
+  ['none', 'One-time'], ['daily', 'Daily'], ['weekly', 'Weekly'], ['multi_weekly', 'Multiple times per week'],
+  ['monthly', 'Monthly'], ['multi_monthly', 'Multiple times per month'], ['yearly', 'Yearly'], ['custom', 'Custom'],
+];
 const PRIORITY: Field = { key: 'priority', label: 'Priority', type: 'select', half: true, options: [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']] };
 const METHOD: Field = { key: 'method', label: 'Payment method', half: true, placeholder: 'UPI, card, cash…' };
 
@@ -54,9 +72,15 @@ function SeriesDialog({ d, data, onClose }: { d: Extract<Dialog, { kind: 'series
   const type = s?.kind ?? d.type;
   const firstCat = (k: CategoryKind, preferred: string) => cats(data, k).find(c => c.id === preferred)?.id ?? cats(data, k)[0]?.id ?? '';
   const initial: any = s ? {
-    ...s, freq: s.rec.freq, interval: s.rec.interval ?? 2, unit: s.rec.unit ?? 'day', weekdays: s.rec.weekdays ?? [], until: s.rec.until ?? '',
+    ...s, freq: s.rec.freq, interval: s.rec.interval ?? 2, unit: s.rec.unit ?? 'day',
+    weekdays: s.rec.weekdays ?? [], count: String(s.rec.count ?? 2),
+    monthDaysText: s.rec.monthDays?.length ? s.rec.monthDays.join(', ') : '',
+    until: s.rec.until ?? '',
+    preferredTime: s.preferredTime ?? '', durationMinutes: s.durationMinutes ?? '', assignedTo: s.assignedTo ?? '',
   } : {
-    ...A.blankDetails(), start: today(), freq: type === 'task' ? 'none' : 'monthly', interval: 2, unit: 'day', weekdays: [], until: '', status: 'active',
+    ...A.blankDetails(), start: today(), freq: type === 'task' ? 'none' : 'monthly', interval: 2, unit: 'day',
+    weekdays: [], count: '2', monthDaysText: '', until: '', status: 'active',
+    preferredTime: '', durationMinutes: '', assignedTo: '',
     categoryId: type === 'task' ? firstCat('task', 'task-other') : firstCat('expense', type === 'sub' ? 'expense-subscriptions' : 'expense-utilities'),
     amount: '', remind: type !== 'task', remindDays: type === 'task' ? 0 : 3, ...d.prefill,
   };
@@ -65,8 +89,14 @@ function SeriesDialog({ d, data, onClose }: { d: Extract<Dialog, { kind: 'series
     title,
     catField(data, 'categoryId', 'Category', 'task', s?.categoryId),
     catField(data, 'typeId', 'Task type', 'type', s?.typeId, 'No type'),
-    { key: 'start', label: 'Due date', type: 'date', required: true, half: true }, PRIORITY,
-    ...repeatFields(ALL_FREQ), ...REMIND,
+    { key: 'start', label: 'Start / due date', type: 'date', required: true, half: true },
+    { key: 'preferredTime', label: 'Preferred time', type: 'time', half: true },
+    PRIORITY,
+    { key: 'durationMinutes', label: 'Duration (min)', type: 'number', half: true, placeholder: 'e.g. 30' },
+    { key: 'assignedTo', label: 'Assigned to', half: true, placeholder: 'Optional' },
+    ...repeatFields(ALL_FREQ),
+    { key: 'status', label: 'Schedule status', type: 'select', half: true, show: v => v.freq !== 'none', options: [['active', 'Active'], ['paused', 'Paused']] },
+    ...REMIND,
     { key: 'description', label: 'Description', type: 'textarea' }, { key: 'notes', label: 'Notes', type: 'textarea' },
   ] : type === 'bill' ? [
     title,
@@ -92,10 +122,22 @@ function SeriesDialog({ d, data, onClose }: { d: Extract<Dialog, { kind: 'series
   }
   const shownStart = initial.start;
   const save = (v: any) => {
-    const { freq, interval, unit, weekdays, until, ...rest } = v;
-    const rec: Recurrence = { freq, ...(freq === 'custom' ? { interval: Math.max(1, Math.floor(num(interval))), unit, weekdays: unit === 'week' ? weekdays : [] } : {}), ...(until && freq !== 'none' ? { until } : {}) };
+    const { freq, interval, unit, weekdays, until, count, monthDaysText, durationMinutes, ...rest } = v;
+    const parsedMonthDays = typeof monthDaysText === 'string'
+      ? [...new Set(monthDaysText.split(/[\s,]+/).map(Number).filter(n => Number.isInteger(n) && n >= 1 && n <= 31))].sort((a, b) => a - b)
+      : [];
+    const rec: Recurrence = {
+      freq,
+      ...(freq === 'custom' ? { interval: Math.max(1, Math.floor(num(interval))), unit, weekdays: unit === 'week' ? weekdays : [] } : {}),
+      ...(freq === 'multi_weekly' ? { count: Math.max(2, Math.min(6, Math.floor(num(count) || 2))), weekdays: weekdays?.length ? weekdays : [] } : {}),
+      ...(freq === 'multi_monthly' ? { count: Math.max(2, Math.floor(num(count) || 2)), ...(parsedMonthDays.length ? { monthDays: parsedMonthDays } : {}) } : {}),
+      ...(until && freq !== 'none' ? { until } : {}),
+    };
     const series: Series = {
       ...rest, rec, id: s?.id ?? A.uid(), kind: type, title: v.title.trim(), amount: num(v.amount), remindDays: Math.floor(num(v.remindDays)),
+      durationMinutes: durationMinutes ? Math.floor(num(durationMinutes)) : undefined,
+      preferredTime: v.preferredTime || undefined,
+      assignedTo: v.assignedTo?.trim() || undefined,
       createdAt: s?.createdAt ?? new Date().toISOString(), from: s?.from ?? v.start,
       start: s && v.start === shownStart ? s.start : v.start,
     };

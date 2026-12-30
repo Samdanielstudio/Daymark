@@ -2,13 +2,77 @@ import { addDays, addMonths, today } from './dates';
 import type { Activity, Category, CategoryKind, Data, Reminder, Vehicle } from './types';
 import { emptyData } from './types';
 
-const TASKS: [string, string, string[]][] = [
-  ['cooking', 'Cooking', ['Cooking', 'Meal preparation', 'Grocery shopping']],
-  ['cleaning', 'Cleaning', ['Dishwashing', 'Home cleaning', 'Bathroom cleaning', 'Kitchen cleaning', 'Dusting', 'Floor cleaning']],
-  ['laundry', 'Laundry', ['Laundry washing', 'Laundry drying', 'Ironing', 'Folding clothes']],
-  ['care', 'Personal Care', ['Oil shower', 'Personal grooming', 'Other personal routines']],
-  ['other', 'Other', ['Shoe cleaning', 'Custom activities']],
+const TASKS: [string, string, string[], 'household' | 'personal'][] = [
+  ['cooking', 'Cooking', ['Cooking', 'Meal preparation', 'Grocery shopping'], 'household'],
+  ['cleaning', 'Cleaning', ['Dishwashing', 'Home cleaning', 'Bathroom cleaning', 'Kitchen cleaning', 'Dusting', 'Floor cleaning'], 'household'],
+  ['laundry', 'Laundry', ['Laundry washing', 'Laundry drying', 'Ironing', 'Folding clothes'], 'household'],
+  ['care', 'Personal Care', ['Oil shower', 'Personal grooming', 'Other personal routines'], 'personal'],
+  ['other', 'Other', ['Shoe cleaning', 'Custom activities'], 'household'],
 ];
+
+export const SMART_HOUSEHOLD_CATS: [string, string][] = [
+  ['hh-cooking-food-prep', 'Cooking and Food Preparation'],
+  ['hh-laundry', 'Laundry'],
+  ['hh-kitchen-cleaning', 'Kitchen Cleaning'],
+  ['hh-floor-cleaning', 'Floor Cleaning'],
+  ['hh-dusting', 'Dusting'],
+  ['hh-general-cleaning', 'General Home Cleaning'],
+  ['hh-bathroom-cleaning', 'Bathroom Cleaning'],
+  ['hh-bedroom-cleaning', 'Bedroom Cleaning'],
+  ['hh-living-room-cleaning', 'Living Room Cleaning'],
+  ['hh-dishwashing', 'Dishwashing'],
+  ['hh-waste-disposal', 'Waste Disposal'],
+  ['hh-grocery-shopping', 'Grocery Shopping'],
+  ['hh-home-organisation', 'Home Organisation'],
+  ['hh-other', 'Other'],
+];
+
+export const SMART_PERSONAL_CATS: [string, string][] = [
+  ['pers-health-fitness', 'Health and Fitness'],
+  ['pers-personal-care', 'Personal Care'],
+  ['pers-finance', 'Finance'],
+  ['pers-learning', 'Learning'],
+  ['pers-appointments', 'Appointments'],
+  ['pers-shopping', 'Shopping'],
+  ['pers-other', 'Other'],
+];
+
+/** Non-destructively ensure household and personal categories exist without duplicating existing names. */
+export function ensureSmartCategories(d: Data): Data {
+  const existingTask = d.categories.filter(c => c.kind === 'task');
+  const existingIds = new Set(existingTask.map(c => c.id));
+  const nextCats = [...d.categories];
+  let changed = false;
+
+  // Tag legacy task categories with their group so they appear in Home / Personal cleanly
+  const legacyGroup: Record<string, 'household' | 'personal'> = {
+    'task-cooking': 'household', 'task-cleaning': 'household', 'task-laundry': 'household',
+    'task-care': 'personal', 'task-other': 'household',
+  };
+  for (let i = 0; i < nextCats.length; i++) {
+    const c = nextCats[i];
+    if (c.kind === 'task' && !c.group && legacyGroup[c.id]) {
+      nextCats[i] = { ...c, group: legacyGroup[c.id] };
+      changed = true;
+    }
+  }
+
+  let order = nextCats.filter(c => c.kind === 'task').length;
+  const addIfMissing = (list: [string, string][], group: 'household' | 'personal') => {
+    for (const [id, name] of list) {
+      if (existingIds.has(id)) continue;
+      // Avoid duplicating an already-present category with the exact same name in the same group
+      const dupName = nextCats.some(c => c.kind === 'task' && !c.archived && (c.group ?? legacyGroup[c.id] ?? 'household') === group && c.name.toLowerCase() === name.toLowerCase());
+      if (dupName) continue;
+      nextCats.push({ id, kind: 'task', name, order: order++, group });
+      existingIds.add(id);
+      changed = true;
+    }
+  };
+  addIfMissing(SMART_HOUSEHOLD_CATS, 'household');
+  addIfMissing(SMART_PERSONAL_CATS, 'personal');
+  return changed ? { ...d, categories: nextCats } : d;
+}
 const LISTS: Record<Exclude<CategoryKind, 'task'>, string[]> = {
   type: ['Chore', 'Routine', 'Errand', 'Appointment'],
   expense: ['Groceries', 'Household', 'Utilities', 'Rent', 'Transport', 'Health', 'Dining', 'Shopping', 'Subscriptions', 'Vehicle', 'Other'],
@@ -63,13 +127,13 @@ export function tvsPreset(_baseDate = today()): { vehicles: Vehicle[]; reminders
 export function seedData(): Data {
   const categories: Category[] = [];
   const activities: Activity[] = [];
-  TASKS.forEach(([key, name, acts], order) => {
-    categories.push({ id: `task-${key}`, kind: 'task', name, order });
+  TASKS.forEach(([key, name, acts, group], order) => {
+    categories.push({ id: `task-${key}`, kind: 'task', name, order, group });
     acts.forEach(a => activities.push({ id: `act-${slug(a)}`, categoryId: `task-${key}`, name: a }));
   });
   for (const [kind, names] of Object.entries(LISTS)) {
     names.forEach((name, order) => categories.push({ id: `${kind}-${slug(name)}`, kind: kind as CategoryKind, name, order }));
   }
   const { vehicles, reminders } = tvsPreset();
-  return { ...emptyData(), categories, activities, vehicles, reminders };
+  return ensureSmartCategories({ ...emptyData(), categories, activities, vehicles, reminders });
 }

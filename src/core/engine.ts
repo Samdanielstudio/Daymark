@@ -2,16 +2,65 @@
 import { addDays, addMonths, diffDays, monthEnd, monthOf, monthStart, parse, shiftMonth, today } from './dates';
 import type { Data, ISODate, Item, Month, Recurrence, Series } from './types';
 
+/** Evenly distribute `count` occurrences across a Mon–Sun week (JS getDay: 0=Sun..6=Sat). */
+export function distributeWeekdays(count: number, startDay = 1): number[] {
+  const c = Math.max(1, Math.min(7, Math.floor(count)));
+  const monToSun = [1, 2, 3, 4, 5, 6, 0];
+  const presets: Record<number, number[]> = {
+    1: [startDay],
+    2: [1, 4], // Mon, Thu (3-4 days apart)
+    3: [1, 3, 5], // Mon, Wed, Fri (2-3 days apart)
+    4: [1, 2, 4, 6], // Mon, Tue, Thu, Sat
+    5: [1, 2, 3, 4, 5], // Mon–Fri
+    6: [1, 2, 3, 4, 5, 6], // Mon–Sat
+    7: monToSun,
+  };
+  return presets[c] ?? [startDay];
+}
+
+/** Evenly distribute `count` days across a month (1-28) when specific days aren't chosen. */
+export function distributeMonthDays(count: number): number[] {
+  const c = Math.max(1, Math.min(15, Math.floor(count)));
+  const out: number[] = [];
+  for (let i = 0; i < c; i++) out.push(Math.min(28, 1 + Math.round((i * 27) / c)));
+  return [...new Set(out)].sort((a, b) => a - b);
+}
+
 export function occurrenceDates(rec: Recurrence, start: ISODate, from: ISODate, to: ISODate): ISODate[] {
   if (rec.freq === 'none') return start >= from && start <= to ? [start] : [];
   const end = rec.until && rec.until < to ? rec.until : to;
   const lower = from > start ? from : start;
   if (lower > end) return [];
   const n = Math.max(1, Math.floor(rec.interval || 1));
-  const unit = rec.freq === 'daily' ? 'day' : rec.freq === 'weekly' ? 'week' : rec.freq === 'yearly' ? 'year' : rec.freq === 'custom' ? rec.unit || 'day' : 'month';
+  const unit = rec.freq === 'daily' ? 'day' : rec.freq === 'weekly' || rec.freq === 'multi_weekly' ? 'week' : rec.freq === 'yearly' ? 'year' : rec.freq === 'custom' ? rec.unit || 'day' : 'month';
   const every = rec.freq === 'custom' ? n : rec.freq === 'quarterly' ? 3 : 1;
   const out: ISODate[] = [];
   const LIMIT = 2000;
+
+  if (rec.freq === 'multi_weekly') {
+    const days = rec.weekdays?.length ? [...new Set(rec.weekdays)] : distributeWeekdays(rec.count || 2, parse(start).getDay());
+    for (let d = lower; d <= end && out.length < LIMIT; d = addDays(d, 1)) {
+      if (days.includes(parse(d).getDay())) out.push(d);
+    }
+    return out;
+  }
+
+  if (rec.freq === 'multi_monthly') {
+    const mdays = rec.monthDays?.length ? [...new Set(rec.monthDays)].sort((a, b) => a - b) : distributeMonthDays(rec.count || 2);
+    let m = monthOf(lower);
+    const lastM = monthOf(end);
+    while (m <= lastM && out.length < LIMIT) {
+      const dim = new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0).getDate();
+      const clamped = [...new Set(mdays.map(day => Math.min(day, dim)))].sort((a, b) => a - b);
+      for (const day of clamped) {
+        const isoDate = `${m}-${String(day).padStart(2, '0')}`;
+        if (isoDate >= lower && isoDate <= end) out.push(isoDate);
+      }
+      m = shiftMonth(m, 1);
+    }
+    return out;
+  }
+
   if (unit === 'week' && rec.freq === 'custom' && rec.weekdays?.length) {
     const weekStart = addDays(start, -((parse(start).getDay() + 6) % 7));
     for (let d = lower; d <= end && out.length < LIMIT; d = addDays(d, 1)) {
@@ -36,6 +85,7 @@ export const makeItem = (s: Series, date: ISODate): Item => ({
   title: s.title, description: s.description, categoryId: s.categoryId, typeId: s.typeId, priority: s.priority,
   notes: s.notes, amount: s.amount, provider: s.provider, method: s.method,
   remind: s.remind, remindDays: s.remindDays, remindTime: s.remindTime,
+  preferredTime: s.preferredTime, durationMinutes: s.durationMinutes, assignedTo: s.assignedTo,
 });
 
 /** Stored occurrences reach the end of next month; later months are projected, not saved. */
