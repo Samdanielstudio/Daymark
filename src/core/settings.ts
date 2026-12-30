@@ -18,6 +18,7 @@ export interface Settings {
   currency: string; notify: boolean; lastBackup: string; profileName: string;
   supabaseUrl: string; supabaseKey: string; syncKey: string; lastCloudSync: string;
   maintThresholds?: MaintThresholds;
+  dashboardWidgets?: any[];
 }
 const KEY = 'life-os:settings';
 const read = <T>(k: string, fallback: T): T => { try { return JSON.parse(localStorage.getItem(k) || '') as T; } catch { return fallback; } };
