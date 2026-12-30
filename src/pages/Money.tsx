@@ -69,12 +69,13 @@ export function Money({ initialTab = 'overview' }: { initialTab?: string }) {
   const financeCatCount = data.categories.filter(c => (c.kind === 'expense' || c.kind === 'income') && !c.archived).length;
   const navCards: { id: string; label: string; meta: string; icon: any }[] = [
     { id: 'overview', label: 'Overview', meta: money(s.income - s.expenses), icon: LuLayoutGrid },
-    { id: 'bills', label: 'Bills', meta: `${bills.filter(i => i.status === 'pending').length + carried.length} due`, icon: LuReceipt },
-    { id: 'subs', label: 'Subscriptions', meta: `${activeSubs} active`, icon: LuRepeat },
+    { id: 'recurring', label: 'Recurring', meta: `${bills.filter(i => i.status === 'pending').length + carried.length} due · ${activeSubs} active`, icon: LuRepeat },
     { id: 'debts', label: 'Debt & loans', meta: activeDebts.length ? money(debtTotal) : '0 active', icon: LuLandmark },
     { id: 'history', label: 'Payment history', meta: `${history.length} paid`, icon: LuHistory },
     { id: 'categories', label: 'Categories', meta: `${financeCatCount} items`, icon: LuTag },
   ];
+
+  const isRecurringTab = tab === 'recurring' || tab === 'bills' || tab === 'subs';
 
   return <div className="flex flex-col gap-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -84,9 +85,9 @@ export function Money({ initialTab = 'overview' }: { initialTab?: string }) {
         <Button variant="primary" onClick={() => ui.open({ kind: 'tx', type: 'expense' })}><LuPlus />Expense</Button>
       </div>
     </div>
-    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
       {navCards.map(c => {
-        const active = tab === c.id;
+        const active = c.id === 'recurring' ? isRecurringTab : tab === c.id;
         return <button
           key={c.id}
           type="button"
@@ -133,10 +134,12 @@ export function Money({ initialTab = 'overview' }: { initialTab?: string }) {
         </Card>
       </div>
     </>}
-    {tab === 'bills' && <>
+    {isRecurringTab && <>
       {carried.length > 0 && <Card title="Unpaid from earlier months"><div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">{carried.map(dueCard)}</div></Card>}
-      <Card title={`Due in ${fmtMonth(ui.month)}`}>{bills.length ? <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">{bills.map(dueCard)}</div> : <Empty>No bills due this month.</Empty>}</Card>
-      <Card title="Your bills" action={<Button variant="quiet" onClick={() => ui.open({ kind: 'series', type: 'bill' })}><LuPlus />New bill</Button>}>
+      <Card title={`Bills due in ${fmtMonth(ui.month)}`} action={<Button variant="quiet" onClick={() => ui.open({ kind: 'series', type: 'bill' })}><LuPlus />New bill</Button>}>
+        {bills.length ? <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">{bills.map(dueCard)}</div> : <Empty>No bills due this month.</Empty>}
+      </Card>
+      <Card title="Your recurring bills" action={<Button variant="quiet" onClick={() => ui.open({ kind: 'series', type: 'bill' })}><LuPlus />New bill</Button>}>
         {series.length ? <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">{series.map(b => <article key={b.id} className="flex min-w-0 flex-col justify-between rounded-[2px] border border-line bg-bg/60 p-4 transition-colors hover:border-muted/60">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
@@ -150,10 +153,10 @@ export function Money({ initialTab = 'overview' }: { initialTab?: string }) {
             {b.method && <span className="font-mono text-[10px] uppercase tracking-wider text-muted">{b.method}</span>}
           </div>
         </article>)}</div>
-          : <Empty>Add rent, electricity, internet or any other bill.</Empty>}
+          : <Empty>Add rent, electricity, internet or any other recurring bill.</Empty>}
       </Card>
+      <Subscriptions />
     </>}
-    {tab === 'subs' && <Subscriptions />}
     {tab === 'debts' && <Debts />}
     {tab === 'history' && <Card title="Bill payments, all months">
       {history.length ? <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">{history.map(dueCard)}</div> : <Empty>Paid bills are kept here.</Empty>}
