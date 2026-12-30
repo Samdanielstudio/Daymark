@@ -65,24 +65,12 @@ export function dueAlerts(data: Data, now = new Date()): Alert[] {
         activeEngineTopics.add(`${ev.vehicle.id}|general`);
         out.push({
           key: k,
-          title: `${ev.vehicle.name}: ${ev.nextService.label}`,
+          title: `${ev.vehicle.name}: Maintenance due (${ev.nextService.label})`,
           date: ev.nextService.dueDate || t,
           route: 'vehicles',
           detail: ev.nextService.statusLabel + (ev.nextService.remainingKm !== null ? ` · ${ev.nextService.remainingKm < 0 ? `${Math.abs(ev.nextService.remainingKm).toLocaleString('en-IN')} km overdue` : `${ev.nextService.remainingKm.toLocaleString('en-IN')} km left`}` : ''),
         });
       }
-    }
-    for (const a of ev.alerts) {
-      if (seenVehAlerts.has(a.alertKey)) continue;
-      seenVehAlerts.add(a.alertKey);
-      activeEngineTopics.add(`${ev.vehicle.id}|${a.componentName.toLowerCase()}`);
-      out.push({
-        key: a.alertKey,
-        title: `${ev.vehicle.name}: ${a.componentName}`,
-        date: a.nextDueDate || t,
-        route: 'vehicles',
-        detail: `${a.actionLabel} · ${a.summaryText}`,
-      });
     }
   }
   for (const r of data.reminders) {
