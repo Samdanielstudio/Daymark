@@ -12,6 +12,7 @@ export interface Profile {
   id: string;
   displayName: string;
   color: string;
+  avatarData?: string;
   archived?: boolean;
   createdAt: string;
   /** Supabase sync_key for this profile's cloud workspace. */
@@ -127,7 +128,7 @@ export function createProfile(displayName: string, color = '#6E85AD'): Profile {
   return next;
 }
 
-export function updateProfile(id: string, patch: Partial<Pick<Profile, 'displayName' | 'color' | 'archived' | 'syncKey'>>) {
+export function updateProfile(id: string, patch: Partial<Pick<Profile, 'displayName' | 'color' | 'avatarData' | 'archived' | 'syncKey'>>) {
   profiles = profiles.map(p => (p.id === id ? { ...p, ...patch } : p));
   writeJson(PROFILES_KEY, profiles);
   emit();

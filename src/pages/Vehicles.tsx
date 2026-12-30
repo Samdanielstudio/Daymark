@@ -1,15 +1,15 @@
 import { useState } from 'react';
 import {
-  LuTriangleAlert,
+  LuBike,
   LuBookOpen,
   LuCar,
   LuCheck,
-  LuClock,
   LuFileCheck,
   LuGauge,
   LuPencil,
   LuPlus,
   LuSlidersHorizontal,
+  LuTriangleAlert,
   LuWrench,
 } from 'react-icons/lu';
 import * as A from '../core/actions';
@@ -179,7 +179,11 @@ export function Vehicles() {
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <LuCar size={15} className={active ? 'text-accent-strong' : 'text-muted'} />
+                {(() => {
+                  const kind = (item.profile?.category || item.vehicle.type || '').toLowerCase();
+                  const Icon = kind.includes('car') ? LuCar : LuBike;
+                  return <Icon size={15} className={active ? 'text-accent-strong' : 'text-muted'} />;
+                })()}
                 <h2 className="truncate text-base font-medium text-fg">{item.vehicle.name}</h2>
               </div>
               <p className="mt-0.5 truncate font-mono text-[11px] text-muted">

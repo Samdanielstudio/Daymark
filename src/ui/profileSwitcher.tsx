@@ -64,8 +64,8 @@ export function ProfileSwitcherModal({ onClose }: { onClose: () => void }) {
                 )}
               >
                 <div className="flex min-w-0 items-center gap-3">
-                  <span className="grid size-9 shrink-0 place-items-center rounded-full font-mono text-xs font-semibold uppercase text-ink" style={{ background: p.color }}>
-                    {initials(p.displayName)}
+                  <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-full font-mono text-xs font-semibold uppercase text-ink" style={{ background: p.color }}>
+                    {p.avatarData ? <img src={p.avatarData} alt={p.displayName} className="size-full object-cover" /> : initials(p.displayName)}
                   </span>
                   <div className="min-w-0">
                     <div className="truncate text-sm font-medium text-fg">{p.displayName}</div>
@@ -121,12 +121,21 @@ export function ProfileSwitcherModal({ onClose }: { onClose: () => void }) {
                   </div>
                 ) : (
                   <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                    <span className="grid size-7 shrink-0 place-items-center rounded-full font-mono text-[10px] font-semibold uppercase text-ink" style={{ background: p.color }}>
-                      {initials(p.displayName)}
-                    </span>
+                    <label className="relative grid size-8 shrink-0 cursor-pointer place-items-center overflow-hidden rounded-full font-mono text-[10px] font-semibold uppercase text-ink" style={{ background: p.color }} title="Upload profile photo">
+                      {p.avatarData ? <img src={p.avatarData} alt={p.displayName} className="size-full object-cover" /> : initials(p.displayName)}
+                      <input type="file" accept="image/*" className="hidden" onChange={(e: any) => {
+                        const f = e.target.files?.[0];
+                        e.target.value = '';
+                        if (!f) return;
+                        if (f.size > 1_000_000) return ui.toast('Image too large (max 1 MB)');
+                        const r = new FileReader();
+                        r.onload = () => { updateProfile(p.id, { avatarData: String(r.result || '') }); ui.toast('Profile photo updated'); };
+                        r.readAsDataURL(f);
+                      }} />
+                    </label>
                     <div className="min-w-0">
                       <div className="truncate text-sm font-medium text-fg">{p.displayName}</div>
-                      <div className="truncate font-mono text-[10px] text-muted">{p.id}</div>
+                      <div className="truncate font-mono text-[10px] text-muted">Tap avatar to upload photo</div>
                     </div>
                   </div>
                 )}

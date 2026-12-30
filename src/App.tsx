@@ -100,8 +100,7 @@ export function App() {
 
   return <UIContext.Provider value={ui}>
     <aside className="fixed inset-y-0 left-0 hidden w-56 flex-col gap-1 border-r border-line bg-surface p-3 md:flex">
-      <div className="mb-2 flex items-center gap-2.5 border-b border-line px-2 pb-3 pt-1">
-        <span className="grid size-6 place-items-center rounded-[2px] bg-accent text-ink"><LuLayoutGrid size={13} /></span>
+      <div className="mb-2 border-b border-line px-2 pb-3 pt-1">
         <span className="font-mono text-xs font-semibold uppercase tracking-[0.18em] text-fg">Daymark</span>
       </div>
       <Button variant="primary" className="mb-3 w-full" onClick={() => open({ kind: 'add' })}><LuPlus size={14} />Add anything</Button>
@@ -145,7 +144,9 @@ export function App() {
               {alerts.length > 0 && <span className="absolute right-1 top-1 grid min-w-4 place-items-center rounded-[2px] bg-accent px-1 font-mono text-[9px] font-bold text-ink">{alerts.length > 9 ? '9+' : alerts.length}</span>}</IconButton>
             <button type="button" onClick={() => setPanel('profiles')} title="Switch profile"
               className="ml-1 hidden items-center gap-2 border-l border-line pl-3 text-left transition-colors hover:opacity-80 sm:flex">
-              <span className="grid size-7 place-items-center rounded-full font-mono text-[10px] font-semibold uppercase text-ink" style={{ background: activeProfile.color }}>{initials(activeProfile.displayName)}</span>
+              <span className="grid size-7 place-items-center overflow-hidden rounded-full font-mono text-[10px] font-semibold uppercase text-ink" style={{ background: activeProfile.color }}>
+                {activeProfile.avatarData ? <img src={activeProfile.avatarData} alt={activeProfile.displayName} className="size-full object-cover" /> : initials(activeProfile.displayName)}
+              </span>
               <div className="flex flex-col leading-none">
                 <span className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-fg">{activeProfile.displayName}</span>
                 <span className="mt-0.5 font-mono text-[9px] uppercase tracking-[0.1em] text-muted">Switch profile</span>

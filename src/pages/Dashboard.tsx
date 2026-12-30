@@ -7,6 +7,7 @@ import { addDays, diffDays, fmtDate, fmtMonth, monthEnd, monthOf, monthStart, sh
 import { itemsBetween, itemsInMonth, monthlyCost, monthStats } from '../core/engine';
 import { evaluateAllVehicles } from '../core/maintenance';
 import { dueAlerts } from '../core/platform';
+import { useProfiles } from '../core/profiles';
 import { initials, money, useSettings } from '../core/settings';
 import { useStore } from '../core/store';
 import {
@@ -69,6 +70,7 @@ function dailyQuote(isoDate: string): string {
 export function Dashboard() {
   const { data } = useStore();
   const settings = useSettings();
+  const { active: activeProfile } = useProfiles();
   const ui = useUI();
   const [now, setNow] = useState(() => new Date());
   const widgets: WidgetInstance[] = loadDashboardWidgets();
@@ -400,7 +402,9 @@ export function Dashboard() {
     {/* Profile Greeting & Live Clock Banner (unchanged) */}
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-[2px] border border-line bg-surface px-4 py-3.5 sm:px-5">
       <div className="flex items-center gap-3">
-        <span className="grid size-9 shrink-0 place-items-center rounded-full border border-accent/60 bg-accent/20 font-mono text-xs font-semibold uppercase text-fg">{initials(settings.profileName)}</span>
+        <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-full border border-accent/60 bg-accent/20 font-mono text-xs font-semibold uppercase text-fg" style={activeProfile.avatarData ? { background: activeProfile.color } : undefined}>
+          {activeProfile.avatarData ? <img src={activeProfile.avatarData} alt={activeProfile.displayName} className="size-full object-cover" /> : initials(settings.profileName)}
+        </span>
         <div>
           <div className="flex items-center gap-2">
             <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted">Profile · {settings.profileName || 'Samdaniel'}</span>
