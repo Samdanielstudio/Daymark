@@ -4,9 +4,11 @@ import { monthOf, today } from './core/dates';
 import { isCloudConfigured, useCloudStatus } from './core/cloud';
 import { monthStats } from './core/engine';
 import { dueAlerts, notifyDue } from './core/platform';
+import { useAuth } from './core/auth';
 import { useProfiles } from './core/profiles';
 import { initials, money, useSettings } from './core/settings';
 import { useStore } from './core/store';
+import { LoginScreen } from './ui/LoginScreen';
 import { ProfileSwitcherModal } from './ui/profileSwitcher';
 import { Calendar } from './pages/Calendar';
 import { Dashboard } from './pages/Dashboard';
@@ -44,6 +46,7 @@ function ConfirmDialog({ c, onClose }: { c: Confirm; onClose: () => void }) {
 export function App() {
   const { data, ready, persistent, error } = useStore();
   const settings = useSettings();
+  const auth = useAuth();
   const { active: activeProfile } = useProfiles();
   const cloud = useCloudStatus();
   const [route, setRoute] = useState(fromHash());
@@ -75,6 +78,7 @@ export function App() {
     document.addEventListener('keydown', key); return () => document.removeEventListener('keydown', key);
   }, [open]);
 
+  if (!auth.isAuthenticated || auth.mustChangePassword) return <LoginScreen />;
   if (!ready) return <div className="grid h-full place-items-center font-mono text-xs uppercase tracking-[0.14em] text-muted">Opening Daymark…</div>;
   const activeNav = route === 'subs' || route === 'debts' ? 'money' : route === 'archive' ? 'backup' : route;
   const mod = MODULES.find(m => m.id === activeNav)!;

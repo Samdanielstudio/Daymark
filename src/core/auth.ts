@@ -13,6 +13,15 @@ export interface AuthSession {
   userId: string;
   email: string;
   displayName: string;
+  mustChangePassword?: boolean;
+}
+
+/** Map custom Daymark User IDs (e.g. samdanielraj@daymark) to valid Supabase Auth identifiers. */
+export function normalizeUserId(input: string): string {
+  const trimmed = input.trim().toLowerCase();
+  if (!trimmed) return '';
+  if (trimmed.endsWith('@daymark')) return `${trimmed}.local`;
+  return trimmed;
 }
 
 const SESSION_KEY = 'daymark:authSession';
@@ -35,13 +44,14 @@ let session: AuthSession | null = readSession();
 let failedAttempts = 0;
 let lockedUntil = 0;
 const listeners = new Set<() => void>();
-let snapshot: { session: AuthSession | null; isAuthenticated: boolean } = {
+let snapshot: { session: AuthSession | null; isAuthenticated: boolean; mustChangePassword: boolean } = {
   session,
   isAuthenticated: !!session,
+  mustChangePassword: !!session?.mustChangePassword,
 };
 
 const emit = () => {
-  snapshot = { session, isAuthenticated: !!session };
+  snapshot = { session, isAuthenticated: !!session, mustChangePassword: !!session?.mustChangePassword };
   listeners.forEach(f => f());
 };
 
@@ -71,13 +81,15 @@ export function passwordStrength(pw: string): { score: 0 | 1 | 2 | 3 | 4; label:
 }
 
 function saveSession(data: any): AuthSession {
+  const meta = data.user?.user_metadata || {};
   const s: AuthSession = {
     accessToken: data.access_token,
     refreshToken: data.refresh_token,
     expiresAt: data.expires_at ?? Math.floor(Date.now() / 1000) + (data.expires_in || 3600),
     userId: data.user?.id || '',
     email: data.user?.email || '',
-    displayName: data.user?.user_metadata?.display_name || data.user?.email?.split('@')[0] || 'User',
+    displayName: meta.display_name || data.user?.email?.split('@')[0] || 'User',
+    mustChangePassword: meta.must_change_password === true,
   };
   session = s;
   try { sessionStorage.setItem(SESSION_KEY, JSON.stringify(s)); } catch { /* private mode */ }
@@ -110,7 +122,7 @@ export async function signIn(email: string, password: string): Promise<AuthSessi
   const res = await fetch(`${baseUrl()}/auth/v1/token?grant_type=password`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', apikey: anonKey() },
-    body: JSON.stringify({ email: email.trim(), password }),
+    body: JSON.stringify({ email: normalizeUserId(email), password }),
   });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -119,7 +131,7 @@ export async function signIn(email: string, password: string): Promise<AuthSessi
       lockedUntil = Date.now() + Math.min(60_000, failedAttempts * 5_000);
     }
     // Generic message — do not reveal whether the account exists
-    throw new Error('Invalid email or password.');
+    throw new Error('Invalid User ID or password.');
   }
   failedAttempts = 0;
   lockedUntil = 0;
@@ -155,7 +167,15 @@ export async function updatePassword(newPassword: string): Promise<void> {
   const res = await fetch(`${baseUrl()}/auth/v1/user`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', apikey: anonKey(), Authorization: `Bearer ${session.accessToken}` },
-    body: JSON.stringify({ password: newPassword }),
+    body: JSON.stringify({
+      password: newPassword,
+      data: { must_change_password: false, password_changed_at: new Date().toISOString() },
+    }),
   });
   if (!res.ok) throw new Error('Could not update password.');
+  if (session) {
+    session = { ...session, mustChangePassword: false };
+    try { sessionStorage.setItem(SESSION_KEY, JSON.stringify(session)); } catch { /* ignore */ }
+    emit();
+  }
 }
