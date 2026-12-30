@@ -79,12 +79,20 @@ let activeId: string = (() => {
 })();
 
 const listeners = new Set<() => void>();
-const emit = () => listeners.forEach(f => f());
+const computeSnapshot = () => ({
+  profiles,
+  activeId,
+  active: profiles.find(p => p.id === activeId) ?? profiles[0] ?? DEFAULT_PROFILES[0],
+});
+let snapshot = computeSnapshot();
+const emit = () => {
+  snapshot = computeSnapshot();
+  listeners.forEach(f => f());
+};
 
 export const listProfiles = (): Profile[] => profiles;
 export const getActiveProfileId = (): string => activeId;
-export const getActiveProfile = (): Profile =>
-  profiles.find(p => p.id === activeId) ?? profiles[0] ?? DEFAULT_PROFILES[0];
+export const getActiveProfile = (): Profile => snapshot.active;
 
 /** IndexedDB database name for a profile. Sam keeps `'life-os'` for zero-migration safety. */
 export const profileDbName = (id: string = activeId): string =>
@@ -97,7 +105,7 @@ export const profileSettingsKey = (id: string = activeId): string =>
 export function useProfiles() {
   return useSyncExternalStore(
     f => { listeners.add(f); return () => listeners.delete(f); },
-    () => ({ profiles, activeId, active: getActiveProfile() }),
+    () => snapshot,
   );
 }
 
