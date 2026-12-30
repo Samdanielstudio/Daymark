@@ -308,6 +308,11 @@ export function Tasks() {
     </div>
 
     {section === 'home' && <>
+      <Card title={`Today's tasks (${todayItems.length})`} action={<Button variant="quiet" className="!min-h-7 !px-2 !text-[10px]" onClick={() => ui.open({ kind: 'series', type: 'task', prefill: { categoryId: defaultCatForSection('home'), start: t } })}><LuPlus size={12} />Add</Button>}>
+        {todayItems.length
+          ? <ul>{todayItems.slice().sort((a, b) => Number(a.status === 'done') - Number(b.status === 'done') || (a.preferredTime || '99:99').localeCompare(b.preferredTime || '99:99') || a.title.localeCompare(b.title)).map(i => <CompactTaskRow key={i.id} item={i} />)}</ul>
+          : <Empty>No tasks scheduled for today.</Empty>}
+      </Card>
       <CategoryGrid group="household" search={search} todayItems={todayItems} upcomingItems={upcomingItems} />
       <Button variant="quiet" className="self-start !text-xs" onClick={() => ui.open({ kind: 'category', categoryKind: 'task' })}><LuPlus size={13} />Manage categories</Button>
     </>}
