@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { LuBell, LuCalendarDays, LuCar, LuEllipsis, LuLayoutDashboard, LuLayoutGrid, LuListChecks, LuPlus, LuSearch, LuSettings, LuWallet } from 'react-icons/lu';
+import { LuBell, LuCalculator, LuCalendarDays, LuCar, LuEllipsis, LuLayoutDashboard, LuListChecks, LuPlus, LuSearch, LuSettings, LuWallet } from 'react-icons/lu';
 import { monthOf, today } from './core/dates';
 import { isCloudConfigured, useCloudStatus } from './core/cloud';
 import { monthStats } from './core/engine';
@@ -12,6 +12,7 @@ import { LoginScreen } from './ui/LoginScreen';
 import { ProfileSwitcherModal } from './ui/profileSwitcher';
 import { Calendar } from './pages/Calendar';
 import { Dashboard } from './pages/Dashboard';
+import { LogCalculator } from './pages/LogCalculator';
 import { Money } from './pages/Money';
 import { Search } from './pages/Search';
 import { Settings } from './pages/Settings';
@@ -27,6 +28,7 @@ const MODULES = [
   { id: 'tasks', label: 'Home & personal', short: 'Tasks', icon: LuListChecks, page: Tasks, monthly: true },
   { id: 'money', label: 'Finance', short: 'Finance', icon: LuWallet, page: Money, monthly: true },
   { id: 'vehicles', label: 'Vehicles', short: 'Vehicles', icon: LuCar, page: Vehicles, monthly: true },
+  { id: 'logcalc', label: 'Log Calculator', short: 'Calc', icon: LuCalculator, page: LogCalculator, monthly: false },
   { id: 'calendar', label: 'Calendar', short: 'Cal', icon: LuCalendarDays, page: Calendar, monthly: true },
   { id: 'backup', label: 'Settings & backup', short: 'Settings', icon: LuSettings, page: Settings, monthly: false },
 ];
