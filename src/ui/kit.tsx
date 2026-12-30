@@ -71,7 +71,7 @@ export function Stat({ label, value, denom, hint, tone, variant = 'default', act
     <div className="flex items-center justify-between gap-2">
       <span className={cx('font-mono text-[11px] uppercase tracking-[0.14em]',
         isAccent ? 'text-ink/85' : isStone ? 'text-stone-ink/75' : 'text-muted')}>{label}</span>
-      {action || <span className={cx('font-mono text-xs', isAccent ? 'text-ink/60' : isStone ? 'text-stone-ink/50' : 'text-muted/50')}>⋮</span>}
+      {action}
     </div>
     <div className="mt-5 flex items-baseline justify-between gap-2">
       <div className={cx('truncate font-mono text-3xl font-medium tracking-tight tabular-nums',
