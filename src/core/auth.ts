@@ -14,6 +14,7 @@ export interface AuthSession {
   email: string;
   displayName: string;
   mustChangePassword?: boolean;
+  isAdmin?: boolean;
 }
 
 /** Map custom Daymark User IDs (e.g. samdanielraj@daymark) to valid Supabase Auth identifiers. */
@@ -44,14 +45,15 @@ let session: AuthSession | null = readSession();
 let failedAttempts = 0;
 let lockedUntil = 0;
 const listeners = new Set<() => void>();
-let snapshot: { session: AuthSession | null; isAuthenticated: boolean; mustChangePassword: boolean } = {
+let snapshot: { session: AuthSession | null; isAuthenticated: boolean; mustChangePassword: boolean; isAdmin: boolean } = {
   session,
   isAuthenticated: !!session,
   mustChangePassword: !!session?.mustChangePassword,
+  isAdmin: !!session?.isAdmin,
 };
 
 const emit = () => {
-  snapshot = { session, isAuthenticated: !!session, mustChangePassword: !!session?.mustChangePassword };
+  snapshot = { session, isAuthenticated: !!session, mustChangePassword: !!session?.mustChangePassword, isAdmin: !!session?.isAdmin };
   listeners.forEach(f => f());
 };
 
@@ -90,6 +92,7 @@ function saveSession(data: any): AuthSession {
     email: data.user?.email || '',
     displayName: meta.display_name || data.user?.email?.split('@')[0] || 'User',
     mustChangePassword: meta.must_change_password === true,
+    isAdmin: meta.is_admin === true,
   };
   session = s;
   try { sessionStorage.setItem(SESSION_KEY, JSON.stringify(s)); } catch { /* private mode */ }

@@ -1,6 +1,7 @@
 /** Profile Switcher & Management modal for Sam, Vino, and additional profiles. */
 import { useState } from 'react';
 import { LuArchive, LuCheck, LuPlus, LuRotateCcw, LuUser } from 'react-icons/lu';
+import { useAuth } from '../core/auth';
 import { createProfile, updateProfile, useProfiles } from '../core/profiles';
 import { initials } from '../core/settings';
 import { switchProfile } from '../core/store';
@@ -11,6 +12,7 @@ const COLORS = ['#5D7296', '#B57B8C', '#5E8C74', '#B89356', '#7B6D96', '#5F8F99'
 
 export function ProfileSwitcherModal({ onClose }: { onClose: () => void }) {
   const ui = useUI();
+  const auth = useAuth();
   const { profiles, activeId } = useProfiles();
   const [tab, setTab] = useState<'switch' | 'manage' | 'add'>('switch');
   const [newName, setNewName] = useState('');
@@ -44,7 +46,7 @@ export function ProfileSwitcherModal({ onClose }: { onClose: () => void }) {
     <div className="flex flex-col gap-3">
       <Tabs value={tab} onChange={setTab} options={[
         ['switch', `Switch (${activeProfiles.length})`],
-        ['add', 'Add New Profile'],
+        ...(auth.isAdmin ? [['add', 'Add New Profile'] as [string, string]] : []),
         ['manage', 'Manage Profiles'],
       ]} />
 
