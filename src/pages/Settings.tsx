@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { LuCloud, LuDownload, LuRefreshCw, LuUpload } from 'react-icons/lu';
+import { LuCloud, LuDownload, LuRefreshCw, LuShieldCheck, LuUpload } from 'react-icons/lu';
+import { signOut, useAuth } from '../core/auth';
 import { makeBackup, parseBackup, restore, snapshot, type Parsed } from '../core/backup';
 import { isCloudConfigured, pullFromCloud, pushToCloud, useCloudStatus } from '../core/cloud';
 import { listSnapshots, type Snapshot } from '../core/db';
@@ -8,6 +9,7 @@ import { canNotify, enableNotifications, hosted, makeIcs, saveFile } from '../co
 import { setSettings, useSettings } from '../core/settings';
 import { today, fmtDate } from '../core/dates';
 import { getData, update, useStore } from '../core/store';
+import { AuthModal } from '../ui/authModal';
 import { useUI } from '../ui/context';
 import { Button, Card, Modal, Tabs } from '../ui/kit';
 import { Archive } from './Archive';
@@ -18,9 +20,11 @@ const count = (d: Parsed['data']) => `${d.items.filter(i => i.kind === 'task' &&
 export function Settings({ initialTab = 'settings' }: { initialTab?: string }) {
   const { data, persistent } = useStore();
   const settings = useSettings();
+  const auth = useAuth();
   const cloud = useCloudStatus();
   const ui = useUI();
   const [tab, setTab] = useState(initialTab);
+  const [authMode, setAuthMode] = useState<'' | 'signin' | 'signup' | 'change'>('');
   useEffect(() => { setTab(initialTab); }, [initialTab]);
   const file = useRef(null as any);
   const [pending, setPending] = useState(null as Parsed | null);
@@ -97,6 +101,26 @@ export function Settings({ initialTab = 'settings' }: { initialTab?: string }) {
   return <div className="flex flex-col gap-4">
     <Tabs value={tab} onChange={setTab} options={[['settings', 'Settings & backup'], ['archive', 'Monthly archive']]} />
     {tab === 'archive' ? <Archive /> : <div className="flex max-w-2xl flex-col gap-4">
+    <Card title="Account Security (Supabase Auth)">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 text-sm">
+          <LuShieldCheck size={16} className={auth.isAuthenticated ? 'text-accent-strong' : 'text-muted'} />
+          <span>{auth.isAuthenticated ? `Signed in as ${auth.session?.email}` : 'Not signed in — sign in with your Supabase Auth account.'}</span>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {auth.isAuthenticated ? <>
+            <Button onClick={() => setAuthMode('change')}>Change password</Button>
+            <Button variant="danger" onClick={async () => { await signOut(); ui.toast('Signed out'); }}>Sign out</Button>
+          </> : <>
+            <Button variant="primary" onClick={() => setAuthMode('signin')}>Sign in</Button>
+            <Button onClick={() => setAuthMode('signup')}>Create account</Button>
+          </>}
+        </div>
+      </div>
+      <p className="mt-2 font-mono text-[10px] text-muted">
+        Run <code>supabase-schema-security.sql</code> in your Supabase SQL Editor to enable full RLS policies, private Storage bucket, and audit logging.
+      </p>
+    </Card>
     <Card title="Supabase cloud auto-save">
       <p className="text-sm text-muted">
         Automatically syncs your data across iPhone, Windows, and Android. Last cloud sync: {when(settings.lastCloudSync)}.
@@ -165,6 +189,7 @@ export function Settings({ initialTab = 'settings' }: { initialTab?: string }) {
       <Button variant="danger" className="mt-3" onClick={() => ui.confirm({ title: 'Erase all data?', body: `This removes ${count(data)}. A restore point is saved first, but export a backup if the data matters.`, typed: 'ERASE',
         actions: [{ label: 'Erase all data', danger: true, run: async () => { await snapshot('Before erasing everything'); update(() => seedData()); refresh(); ui.toast('All data erased'); } }] })}>Erase all data</Button>
     </Card>
+    {authMode && <AuthModal initialMode={authMode} onClose={() => setAuthMode('')} />}
     {pending && <Modal title="Import backup" onClose={() => setPending(null)} footer={<>
       <Button onClick={() => setPending(null)}>Cancel</Button><Button onClick={() => apply('merge')}>Merge</Button><Button variant="danger" onClick={() => apply('replace')}>Replace my data</Button></>}>
       <p className="text-sm">The file is valid. Exported {pending.exportedAt ? fmtDate(pending.exportedAt.slice(0, 10)) : 'on an unknown date'}.</p>
