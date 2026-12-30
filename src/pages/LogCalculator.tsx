@@ -1,6 +1,6 @@
-/** Excel-like expense log table with a built-in side-by-side calculator. */
+/** Multi-sheet Excel-like expense log with a built-in side-by-side calculator. */
 import { useState } from 'react';
-import { LuArrowLeft, LuPlus, LuTrash2 } from 'react-icons/lu';
+import { LuArrowLeft, LuPencil, LuPlus, LuTrash2 } from 'react-icons/lu';
 import { money, useSettings } from '../core/settings';
 import { useUI } from '../ui/context';
 import { Button, Card, cx } from '../ui/kit';
@@ -13,20 +13,39 @@ interface LogRow {
   price: string;
 }
 
-const STORAGE_KEY = 'daymark:logcalc';
-const loadRows = (): LogRow[] => {
+interface LogSheet {
+  id: string;
+  name: string;
+  rows: LogRow[];
+}
+
+const SHEETS_KEY = 'daymark:logcalc:sheets';
+const LEGACY_KEY = 'daymark:logcalc';
+const blankRow = (price = ''): LogRow => ({
+  id: `r-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`,
+  item: '', category: '', qty: '1', price,
+});
+
+const loadSheets = (): LogSheet[] => {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(SHEETS_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length) return parsed;
     }
+    const legacy = localStorage.getItem(LEGACY_KEY);
+    if (legacy) {
+      const rows = JSON.parse(legacy);
+      if (Array.isArray(rows) && rows.length) return [{ id: 's1', name: 'Sheet 1', rows }];
+    }
   } catch { /* ignore */ }
-  return [{ id: 'r1', item: '', category: '', qty: '1', price: '' }];
+  return [{ id: 's1', name: 'Sheet 1', rows: [blankRow()] }];
 };
-const saveRows = (rows: LogRow[]) => {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(rows)); } catch { /* ignore */ }
+
+const saveSheets = (sheets: LogSheet[]) => {
+  try { localStorage.setItem(SHEETS_KEY, JSON.stringify(sheets)); } catch { /* ignore */ }
 };
+
 const rowTotal = (r: LogRow) => (Number(r.qty) || 0) * (Number(r.price) || 0);
 
 function evalSimple(expr: string): string {
@@ -44,29 +63,69 @@ function evalSimple(expr: string): string {
 export function LogCalculator() {
   useSettings();
   const ui = useUI();
-  const [rows, setRows] = useState<LogRow[]>(loadRows);
+  const [sheets, setSheets] = useState<LogSheet[]>(loadSheets);
+  const [activeId, setActiveId] = useState<string>(() => loadSheets()[0].id);
+  const [renaming, setRenaming] = useState(false);
+  const [renameText, setRenameText] = useState('');
   const [expr, setExpr] = useState('');
   const [result, setResult] = useState('0');
 
-  const updateRows = (next: LogRow[]) => {
-    setRows(next);
-    saveRows(next);
+  const active = sheets.find(s => s.id === activeId) ?? sheets[0];
+  const rows = active.rows;
+
+  const updateSheets = (next: LogSheet[]) => {
+    setSheets(next);
+    saveSheets(next);
   };
-  const addRow = (prefillPrice = '') => {
-    updateRows([...rows, { id: `r-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, item: '', category: '', qty: '1', price: prefillPrice }]);
+
+  const updateActiveRows = (nextRows: LogRow[]) => {
+    updateSheets(sheets.map(s => s.id === active.id ? { ...s, rows: nextRows } : s));
   };
-  const patchRow = (id: string, patch: Partial<LogRow>) => {
-    updateRows(rows.map(r => r.id === id ? { ...r, ...patch } : r));
+
+  const addSheet = () => {
+    const id = `s-${Date.now().toString(36)}`;
+    const next: LogSheet = { id, name: `Sheet ${sheets.length + 1}`, rows: [blankRow()] };
+    updateSheets([...sheets, next]);
+    setActiveId(id);
   };
+
+  const startRename = () => {
+    setRenameText(active.name);
+    setRenaming(true);
+  };
+
+  const commitRename = () => {
+    const name = renameText.trim();
+    if (name) updateSheets(sheets.map(s => s.id === active.id ? { ...s, name } : s));
+    setRenaming(false);
+  };
+
+  const deleteActiveSheet = () => {
+    if (sheets.length <= 1) return;
+    ui.confirm({
+      title: `Delete "${active.name}"?`,
+      body: 'Removes this sheet and all of its rows. Other sheets are not affected.',
+      actions: [{
+        label: 'Delete sheet', danger: true, run: () => {
+          const kept = sheets.filter(s => s.id !== active.id);
+          updateSheets(kept);
+          setActiveId(kept[0].id);
+        },
+      }],
+    });
+  };
+
+  const addRow = (prefillPrice = '') => updateActiveRows([...rows, blankRow(prefillPrice)]);
+  const patchRow = (id: string, patch: Partial<LogRow>) => updateActiveRows(rows.map(r => r.id === id ? { ...r, ...patch } : r));
   const removeRow = (id: string) => {
     const kept = rows.filter(r => r.id !== id);
-    updateRows(kept.length ? kept : [{ id: 'r1', item: '', category: '', qty: '1', price: '' }]);
+    updateActiveRows(kept.length ? kept : [blankRow()]);
   };
-  const clearAll = () => {
+  const clearSheet = () => {
     ui.confirm({
-      title: 'Clear log calculator?',
-      body: 'Removes all rows in this scratchpad table.',
-      actions: [{ label: 'Clear', danger: true, run: () => updateRows([{ id: 'r1', item: '', category: '', qty: '1', price: '' }]) }],
+      title: `Clear "${active.name}"?`,
+      body: 'Removes all rows in this sheet.',
+      actions: [{ label: 'Clear', danger: true, run: () => updateActiveRows([blankRow()]) }],
     });
   };
 
@@ -74,11 +133,7 @@ export function LogCalculator() {
 
   const pressKey = (k: string) => {
     if (k === 'C') { setExpr(''); setResult('0'); return; }
-    if (k === '⌫') {
-      const next = expr.slice(0, -1);
-      setExpr(next);
-      return;
-    }
+    if (k === '⌫') { setExpr(expr.slice(0, -1)); return; }
     if (k === '=') {
       const val = evalSimple(expr);
       setResult(val);
@@ -92,106 +147,138 @@ export function LogCalculator() {
     const val = evalSimple(expr || result);
     if (val === 'Error' || !Number(val)) return ui.toast('Calculate a non-zero value first');
     addRow(val);
-    ui.toast(`Added ${val} to log`);
+    ui.toast(`Added ${val} to ${active.name}`);
   };
 
-  const keys = [
-    'C', '⌫', '÷', '×',
-    '7', '8', '9', '−',
-    '4', '5', '6', '+',
-    '1', '2', '3', '=',
-    '0', '.',
-  ];
+  const keys = ['C', '⌫', '÷', '×', '7', '8', '9', '−', '4', '5', '6', '+', '1', '2', '3', '=', '0', '.'];
   const cellCls = 'w-full rounded-[2px] border border-transparent bg-transparent px-2 py-1.5 text-sm text-fg outline-none focus:border-accent focus:bg-bg';
 
-  return <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
-    {/* Excel-like Expense Log Table */}
-    <Card
-      title="Log Calculator · Sheet"
-      className="lg:col-span-8"
-      action={<div className="flex gap-2">
-        <Button variant="quiet" className="!min-h-8 !text-[10px]" onClick={clearAll}>Clear</Button>
-        <Button variant="primary" className="!min-h-8 !text-[10px]" onClick={() => addRow()}><LuPlus size={12} />Add row</Button>
-      </div>}
-    >
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[520px] border-collapse text-left text-xs">
-          <thead>
-            <tr className="border-b border-line font-mono text-[10px] uppercase tracking-[0.12em] text-muted">
-              <th className="w-8 py-2 pr-2">#</th>
-              <th className="py-2 pr-2">Item / Description</th>
-              <th className="w-32 py-2 pr-2">Category</th>
-              <th className="w-20 py-2 pr-2 text-right">Qty</th>
-              <th className="w-28 py-2 pr-2 text-right">Price</th>
-              <th className="w-28 py-2 pr-2 text-right">Total</th>
-              <th className="w-9 py-2" />
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r, idx) => (
-              <tr key={r.id} className="border-b border-line/60 hover:bg-raised/30">
-                <td className="py-1 pr-2 font-mono text-[10px] text-muted">{idx + 1}</td>
-                <td className="py-1 pr-2">
-                  <input className={cellCls} placeholder="e.g. Groceries" value={r.item} onChange={(e: any) => patchRow(r.id, { item: e.target.value })} />
-                </td>
-                <td className="py-1 pr-2">
-                  <input className={cellCls} placeholder="Optional" value={r.category} onChange={(e: any) => patchRow(r.id, { category: e.target.value })} />
-                </td>
-                <td className="py-1 pr-2">
-                  <input type="number" min={0} step="any" className={cellCls + ' text-right font-mono'} value={r.qty} onChange={(e: any) => patchRow(r.id, { qty: e.target.value })} />
-                </td>
-                <td className="py-1 pr-2">
-                  <input type="number" min={0} step="any" className={cellCls + ' text-right font-mono'} placeholder="0" value={r.price} onChange={(e: any) => patchRow(r.id, { price: e.target.value })} />
-                </td>
-                <td className="py-1 pr-2 text-right font-mono text-sm tabular-nums text-fg">{money(rowTotal(r))}</td>
-                <td className="py-1 text-right">
-                  <button type="button" aria-label="Delete row" onClick={() => removeRow(r.id)} className="p-1 text-muted hover:text-bad"><LuTrash2 size={13} /></button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-          <tfoot>
-            <tr className="border-t-2 border-line">
-              <td colSpan={5} className="py-3 text-right font-mono text-[11px] uppercase tracking-[0.12em] text-muted">Grand Total</td>
-              <td className="py-3 pr-2 text-right font-mono text-lg font-medium tabular-nums text-accent-strong">{money(grandTotal)}</td>
-              <td />
-            </tr>
-          </tfoot>
-        </table>
-      </div>
-    </Card>
-
-    {/* Built-in Side-by-Side Calculator */}
-    <Card title="Calculator" className="lg:col-span-4">
-      <div className="mb-3 rounded-[2px] border border-line bg-bg px-3 py-3 text-right">
-        <div className="min-h-5 truncate font-mono text-xs text-muted">{expr || '0'}</div>
-        <div className="mt-1 truncate font-mono text-2xl font-medium tabular-nums text-fg">{result}</div>
-      </div>
-      <div className="grid grid-cols-4 gap-1.5">
-        {keys.map(k => (
-          <button
-            key={k}
-            type="button"
-            onClick={() => pressKey(k)}
-            className={cx(
-              'min-h-11 rounded-[2px] border font-mono text-sm font-medium transition-colors',
-              k === '0' && 'col-span-2',
-              k === '=' ? 'border-accent bg-accent text-ink hover:bg-accent-strong'
-                : ['÷', '×', '−', '+'].includes(k) ? 'border-line bg-raised text-accent-strong hover:bg-line'
-                  : k === 'C' ? 'border-line bg-bg text-bad hover:bg-raised'
-                    : 'border-line bg-bg text-fg hover:bg-raised',
-            )}
-          >{k}</button>
-        ))}
-        <button
+  return <div className="flex flex-col gap-3">
+    {/* Sheet Tabs Bar */}
+    <div className="flex flex-wrap items-center gap-1.5 rounded-[2px] border border-line bg-surface p-2">
+      {sheets.map(s => {
+        const isOn = s.id === active.id;
+        return <button
+          key={s.id}
           type="button"
-          onClick={sendToLog}
-          className="col-span-1 flex min-h-11 items-center justify-center rounded-[2px] border border-accent/60 bg-accent/15 text-accent-strong hover:bg-accent/25"
-          title="Send calculated value to log"
-          aria-label="Send to log"
-        ><LuArrowLeft size={16} /></button>
+          onClick={() => { setActiveId(s.id); setRenaming(false); }}
+          className={cx(
+            'min-h-8 rounded-[2px] border px-3 font-mono text-[11px] uppercase tracking-wider transition-colors',
+            isOn ? 'border-accent bg-accent text-ink' : 'border-line bg-bg text-muted hover:text-fg',
+          )}
+        >{s.name}</button>;
+      })}
+      <Button variant="quiet" className="!min-h-8 !px-2.5 !text-[10px]" onClick={addSheet}><LuPlus size={12} />New sheet</Button>
+      <div className="ml-auto flex items-center gap-1">
+        {renaming ? (
+          <>
+            <input
+              autoFocus
+              value={renameText}
+              onChange={(e: any) => setRenameText(e.target.value)}
+              onKeyDown={(e: any) => { if (e.key === 'Enter') commitRename(); if (e.key === 'Escape') setRenaming(false); }}
+              className="min-h-8 w-32 rounded-[2px] border border-accent bg-bg px-2 text-xs text-fg outline-none"
+            />
+            <Button variant="primary" className="!min-h-8 !px-2 !text-[10px]" onClick={commitRename}>Save</Button>
+          </>
+        ) : (
+          <button type="button" aria-label="Rename sheet" onClick={startRename} className="p-1.5 text-muted hover:text-fg"><LuPencil size={13} /></button>
+        )}
+        {sheets.length > 1 && (
+          <button type="button" aria-label="Delete sheet" onClick={deleteActiveSheet} className="p-1.5 text-muted hover:text-bad"><LuTrash2 size={13} /></button>
+        )}
       </div>
-      <p className="mt-2 font-mono text-[10px] text-muted">Tap ← to insert the calculated value as a new row.</p>
-    </Card>
+    </div>
+
+    <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
+      {/* Excel-like Expense Log Table */}
+      <Card
+        title={active.name}
+        className="lg:col-span-8"
+        action={<div className="flex gap-2">
+          <Button variant="quiet" className="!min-h-8 !text-[10px]" onClick={clearSheet}>Clear</Button>
+          <Button variant="primary" className="!min-h-8 !text-[10px]" onClick={() => addRow()}><LuPlus size={12} />Add row</Button>
+        </div>}
+      >
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[520px] border-collapse text-left text-xs">
+            <thead>
+              <tr className="border-b border-line font-mono text-[10px] uppercase tracking-[0.12em] text-muted">
+                <th className="w-8 py-2 pr-2">#</th>
+                <th className="py-2 pr-2">Item / Description</th>
+                <th className="w-32 py-2 pr-2">Category</th>
+                <th className="w-20 py-2 pr-2 text-right">Qty</th>
+                <th className="w-28 py-2 pr-2 text-right">Price</th>
+                <th className="w-28 py-2 pr-2 text-right">Total</th>
+                <th className="w-9 py-2" />
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r, idx) => (
+                <tr key={r.id} className="border-b border-line/60 hover:bg-raised/30">
+                  <td className="py-1 pr-2 font-mono text-[10px] text-muted">{idx + 1}</td>
+                  <td className="py-1 pr-2">
+                    <input className={cellCls} placeholder="e.g. Groceries" value={r.item} onChange={(e: any) => patchRow(r.id, { item: e.target.value })} />
+                  </td>
+                  <td className="py-1 pr-2">
+                    <input className={cellCls} placeholder="Optional" value={r.category} onChange={(e: any) => patchRow(r.id, { category: e.target.value })} />
+                  </td>
+                  <td className="py-1 pr-2">
+                    <input type="number" min={0} step="any" className={cellCls + ' text-right font-mono'} value={r.qty} onChange={(e: any) => patchRow(r.id, { qty: e.target.value })} />
+                  </td>
+                  <td className="py-1 pr-2">
+                    <input type="number" min={0} step="any" className={cellCls + ' text-right font-mono'} placeholder="0" value={r.price} onChange={(e: any) => patchRow(r.id, { price: e.target.value })} />
+                  </td>
+                  <td className="py-1 pr-2 text-right font-mono text-sm tabular-nums text-fg">{money(rowTotal(r))}</td>
+                  <td className="py-1 text-right">
+                    <button type="button" aria-label="Delete row" onClick={() => removeRow(r.id)} className="p-1 text-muted hover:text-bad"><LuTrash2 size={13} /></button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr className="border-t-2 border-line">
+                <td colSpan={5} className="py-3 text-right font-mono text-[11px] uppercase tracking-[0.12em] text-muted">{active.name} Grand Total</td>
+                <td className="py-3 pr-2 text-right font-mono text-lg font-medium tabular-nums text-accent-strong">{money(grandTotal)}</td>
+                <td />
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </Card>
+
+      {/* Built-in Side-by-Side Calculator */}
+      <Card title="Calculator" className="lg:col-span-4">
+        <div className="mb-3 rounded-[2px] border border-line bg-bg px-3 py-3 text-right">
+          <div className="min-h-5 truncate font-mono text-xs text-muted">{expr || '0'}</div>
+          <div className="mt-1 truncate font-mono text-2xl font-medium tabular-nums text-fg">{result}</div>
+        </div>
+        <div className="grid grid-cols-4 gap-1.5">
+          {keys.map(k => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => pressKey(k)}
+              className={cx(
+                'min-h-11 rounded-[2px] border font-mono text-sm font-medium transition-colors',
+                k === '0' && 'col-span-2',
+                k === '=' ? 'border-accent bg-accent text-ink hover:bg-accent-strong'
+                  : ['÷', '×', '−', '+'].includes(k) ? 'border-line bg-raised text-accent-strong hover:bg-line'
+                    : k === 'C' ? 'border-line bg-bg text-bad hover:bg-raised'
+                      : 'border-line bg-bg text-fg hover:bg-raised',
+              )}
+            >{k}</button>
+          ))}
+          <button
+            type="button"
+            onClick={sendToLog}
+            className="col-span-1 flex min-h-11 items-center justify-center rounded-[2px] border border-accent/60 bg-accent/15 text-accent-strong hover:bg-accent/25"
+            title="Send calculated value to log"
+            aria-label="Send to log"
+          ><LuArrowLeft size={16} /></button>
+        </div>
+        <p className="mt-2 font-mono text-[10px] text-muted">Tap ← to insert the calculated value into {active.name}.</p>
+      </Card>
+    </div>
   </div>;
 }
