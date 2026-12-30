@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { LuPencil, LuPlus } from 'react-icons/lu';
+import { LuHistory, LuLandmark, LuLayoutGrid, LuPencil, LuPlus, LuReceipt, LuRepeat, LuTag } from 'react-icons/lu';
 import { Badge, Bar, Button, Card, cx, Empty, IconButton, Stat, Tabs } from '../ui/kit';
 import { diffDays, fmtDate, fmtMonth, monthOf, relDate, today } from '../core/dates';
 import * as A from '../core/actions';
@@ -63,16 +63,51 @@ export function Money({ initialTab = 'overview' }: { initialTab?: string }) {
     </article>;
   };
 
+  const activeSubs = data.series.filter(x => x.kind === 'sub' && x.status === 'active').length;
+  const activeDebts = data.debts.filter(d => d.status === 'active');
+  const debtTotal = activeDebts.reduce((n, d) => n + d.currentBalance, 0);
+  const financeCatCount = data.categories.filter(c => (c.kind === 'expense' || c.kind === 'income') && !c.archived).length;
+  const navCards: { id: string; label: string; meta: string; icon: any }[] = [
+    { id: 'overview', label: 'Overview', meta: money(s.income - s.expenses), icon: LuLayoutGrid },
+    { id: 'bills', label: 'Bills', meta: `${bills.filter(i => i.status === 'pending').length + carried.length} due`, icon: LuReceipt },
+    { id: 'subs', label: 'Subscriptions', meta: `${activeSubs} active`, icon: LuRepeat },
+    { id: 'debts', label: 'Debt & loans', meta: activeDebts.length ? money(debtTotal) : '0 active', icon: LuLandmark },
+    { id: 'history', label: 'Payment history', meta: `${history.length} paid`, icon: LuHistory },
+    { id: 'categories', label: 'Categories', meta: `${financeCatCount} items`, icon: LuTag },
+  ];
+
   return <div className="flex flex-col gap-4">
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <Tabs value={tab} onChange={setTab} options={[
-        ['overview', 'Overview'], ['bills', 'Bills'], ['subs', 'Subscriptions'],
-        ['debts', 'Debt & loans'], ['history', 'Payment history'], ['categories', 'Categories'],
-      ]} />
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted">Finance · {fmtMonth(ui.month)}</div>
       <div className="flex flex-wrap gap-2">
         <Button onClick={() => ui.open({ kind: 'tx', type: 'income' })}><LuPlus />Income</Button>
         <Button variant="primary" onClick={() => ui.open({ kind: 'tx', type: 'expense' })}><LuPlus />Expense</Button>
       </div>
+    </div>
+    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+      {navCards.map(c => {
+        const active = tab === c.id;
+        return <button
+          key={c.id}
+          type="button"
+          aria-pressed={active}
+          onClick={() => setTab(c.id)}
+          className={cx(
+            'flex min-w-0 flex-col justify-between rounded-[2px] border p-3.5 text-left transition-colors',
+            active
+              ? 'border-accent bg-accent text-ink'
+              : 'border-line bg-surface text-fg hover:border-muted/60 hover:bg-raised/60',
+          )}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <c.icon size={15} className={active ? 'text-ink' : 'text-accent-strong'} />
+          </div>
+          <div className="mt-3">
+            <div className={cx('truncate font-mono text-[10px] font-medium uppercase tracking-[0.12em]', active ? 'text-ink' : 'text-fg')}>{c.label}</div>
+            <div className={cx('mt-0.5 truncate font-mono text-[11px] tabular-nums', active ? 'text-ink/85' : 'text-muted')}>{c.meta}</div>
+          </div>
+        </button>;
+      })}
     </div>
     {tab === 'overview' && <>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
