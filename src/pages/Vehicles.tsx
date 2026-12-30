@@ -108,13 +108,21 @@ export function Vehicles() {
   const settings = useSettings();
   const ui = useUI();
   const [picked, setPicked] = useState('');
-  const [tab, setTab] = useState<'overview' | 'history' | 'odo' | 'puc' | 'insurance' | 'cats'>('overview');
+  const [tab, setTab] = useState<'overview' | 'fuel' | 'history' | 'odo' | 'puc' | 'insurance' | 'cats'>('overview');
   const [scope, setScope] = useState<'month' | 'year' | 'all'>('all');
   const [showRef, setShowRef] = useState(false);
   const [checklistOpen, setChecklistOpen] = useState(true);
   const [insFrom, setInsFrom] = useState('');
   const [insTill, setInsTill] = useState('');
   const [insNote, setInsNote] = useState('');
+  const [petrolPrice, setPetrolPrice] = useState(() => {
+    try { return localStorage.getItem('daymark:petrolPrice') || '102'; } catch { return '102'; }
+  });
+  const [fuelDate, setFuelDate] = useState(today());
+  const [fuelAmount, setFuelAmount] = useState('');
+  const [fuelLitres, setFuelLitres] = useState('');
+  const [fuelOdo, setFuelOdo] = useState('');
+  const [fuelVendor, setFuelVendor] = useState('');
 
   const hasTvs = data.vehicles.some(x => canonicalVehicleKey(x) === 'profile:tvs-apache-rtr-160-4v')
     && data.vehicles.some(x => canonicalVehicleKey(x) === 'profile:tvs-jupiter');
@@ -285,6 +293,7 @@ export function Vehicles() {
       onChange={setTab}
       options={[
         ['overview', 'General Service'],
+        ['fuel', 'Fuel Log'],
         ['history', `History (${ev.serviceHistory.length + logs.length})`],
         ['odo', `Odometer Log (${odoEntries.length})`],
         ['puc', `PUC (${pucs.length})`],
@@ -420,6 +429,106 @@ export function Vehicles() {
         <Stat label="PUC status" value={latestPuc ? (pucDays! < 0 ? 'Expired' : `${pucDays}d left`) : '–'} tone={latestPuc ? (pucDays! < 0 ? 'bad' : pucDays! <= 30 ? 'warn' : 'good') : undefined} hint={latestPuc ? `Expires ${fmtDate(latestPuc.expiryDate)}` : 'No PUC added'} />
       </div>
     </>}
+
+    {tab === 'fuel' && (() => {
+      const priceNum = Number(petrolPrice) || 0;
+      const fuelCatId = data.categories.find(c => c.kind === 'service' && c.name.toLowerCase().includes('fuel'))?.id || 'service-fuel';
+      const fuelEntries = logs.filter(l => l.typeId === fuelCatId || l.litres > 0).sort((a, b) => b.date.localeCompare(a.date) || b.odometer - a.odometer);
+      const totalFuelSpent = fuelEntries.reduce((n, l) => n + l.cost, 0);
+      const totalLitres = fuelEntries.reduce((n, l) => n + l.litres, 0);
+      const inputCls = 'min-h-10 w-full rounded-[2px] border border-line bg-bg px-3 font-mono text-xs text-fg outline-none focus:border-accent';
+
+      const handleAmountChange = (val: string) => {
+        setFuelAmount(val);
+        const amt = Number(val);
+        if (priceNum > 0 && Number.isFinite(amt) && amt > 0) setFuelLitres((amt / priceNum).toFixed(2));
+        else setFuelLitres('');
+      };
+      const handlePriceChange = (val: string) => {
+        setPetrolPrice(val);
+        try { localStorage.setItem('daymark:petrolPrice', val); } catch { /* ignore */ }
+        const p = Number(val);
+        const amt = Number(fuelAmount);
+        if (p > 0 && Number.isFinite(amt) && amt > 0) setFuelLitres((amt / p).toFixed(2));
+      };
+      const saveFuel = () => {
+        const amt = Number(fuelAmount) || 0;
+        const lit = Number(fuelLitres) || (priceNum > 0 ? amt / priceNum : 0);
+        if (!amt && !lit) { ui.toast('Enter amount paid or litres'); return; }
+        A.saveLog({
+          id: A.uid(),
+          vehicleId: v.id,
+          typeId: fuelCatId,
+          date: fuelDate || today(),
+          odometer: Number(fuelOdo) || v.odometer || 0,
+          cost: amt || Number((lit * priceNum).toFixed(2)),
+          litres: Number(lit.toFixed(2)),
+          vendor: fuelVendor.trim(),
+          notes: priceNum > 0 ? `Petrol ₹${priceNum.toFixed(2)}/L` : '',
+        });
+        setFuelAmount('');
+        setFuelLitres('');
+        setFuelOdo('');
+        setFuelVendor('');
+        ui.toast('Fuel entry logged · added to Finance');
+      };
+
+      return <div className="flex flex-col gap-3">
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+          <Stat label="Fuel spent" value={money(totalFuelSpent)} />
+          <Stat label="Total litres" value={`${totalLitres.toFixed(1)} L`} />
+          <Stat label="Avg mileage" value={litres && distance ? `${(distance / litres).toFixed(1)} km/l` : '–'} hint={litres ? 'From odometer entries' : 'Needs 2 entries with km'} />
+        </div>
+
+        <Card title={`Add Fuel · ${v.name}`}>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <div>
+              <label className="mb-1 block font-mono text-[10px] uppercase tracking-[0.12em] text-muted">Petrol price (₹/L)</label>
+              <input type="number" min={0} step="any" className={inputCls} value={petrolPrice} onChange={(e: any) => handlePriceChange(e.target.value)} />
+            </div>
+            <div>
+              <label className="mb-1 block font-mono text-[10px] uppercase tracking-[0.12em] text-muted">Amount paid (₹)</label>
+              <input type="number" min={0} step="any" placeholder="e.g. 500" className={inputCls} value={fuelAmount} onChange={(e: any) => handleAmountChange(e.target.value)} />
+            </div>
+            <div>
+              <label className="mb-1 block font-mono text-[10px] uppercase tracking-[0.12em] text-muted">Litres (auto)</label>
+              <input type="number" min={0} step="any" placeholder="0.00" className={inputCls} value={fuelLitres} onChange={(e: any) => setFuelLitres(e.target.value)} />
+            </div>
+            <div>
+              <label className="mb-1 block font-mono text-[10px] uppercase tracking-[0.12em] text-muted">Date</label>
+              <input type="date" className={inputCls} value={fuelDate} onChange={(e: any) => setFuelDate(e.target.value)} />
+            </div>
+            <div>
+              <label className="mb-1 block font-mono text-[10px] uppercase tracking-[0.12em] text-muted">Odometer (km)</label>
+              <input type="number" min={0} placeholder={String(v.odometer || 0)} className={inputCls} value={fuelOdo} onChange={(e: any) => setFuelOdo(e.target.value)} />
+            </div>
+            <div>
+              <label className="mb-1 block font-mono text-[10px] uppercase tracking-[0.12em] text-muted">Pump / Note</label>
+              <input className={inputCls} placeholder="Optional" value={fuelVendor} onChange={(e: any) => setFuelVendor(e.target.value)} />
+            </div>
+          </div>
+          <div className="mt-3 flex justify-end">
+            <Button variant="primary" className="!min-h-9 !text-[10px]" onClick={saveFuel}><LuPlus size={13} />Save Fuel Entry</Button>
+          </div>
+        </Card>
+
+        <Card title={`Fuel history (${fuelEntries.length})`}>
+          {fuelEntries.length ? <ul className="divide-y divide-line">{fuelEntries.map(l => (
+            <li key={l.id}>
+              <button type="button" className="flex w-full items-center justify-between gap-3 py-2.5 text-left" onClick={() => ui.open({ kind: 'log', id: l.id })}>
+                <div className="min-w-0">
+                  <div className="font-mono text-sm font-medium text-fg">{l.litres ? `${l.litres} L` : 'Fuel'}{l.vendor ? ` · ${l.vendor}` : ''}</div>
+                  <div className="font-mono text-[11px] text-muted">
+                    {fmtDate(l.date)}{l.odometer ? ` · ${l.odometer.toLocaleString('en-IN')} km` : ''}{l.notes ? ` · ${l.notes}` : ''}
+                  </div>
+                </div>
+                <span className="font-mono text-sm tabular-nums text-fg">{money(l.cost)}</span>
+              </button>
+            </li>
+          ))}</ul> : <Empty>No fuel entries logged for {v.name} yet.</Empty>}
+        </Card>
+      </div>;
+    })()}
 
     {tab === 'history' && <>
       <Card title="Permanent service history" action={<Button variant="primary" onClick={() => ui.open({ kind: 'service-event', vehicleId: v.id })}><LuWrench size={13} />Record Service</Button>}>
