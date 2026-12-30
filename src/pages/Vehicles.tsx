@@ -167,8 +167,12 @@ export function Vehicles() {
         const active = item.vehicle.id === v.id;
         return <article
           key={item.vehicle.id}
+          role="button"
+          tabIndex={0}
+          onClick={() => { setPicked(item.vehicle.id); setTab('overview'); }}
+          onKeyDown={(e: any) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setPicked(item.vehicle.id); setTab('overview'); } }}
           className={cx(
-            'flex min-w-0 flex-col justify-between rounded-[2px] border p-4 transition-colors sm:p-5',
+            'flex min-w-0 cursor-pointer flex-col justify-between rounded-[2px] border p-4 transition-colors sm:p-5',
             active ? 'border-accent bg-surface' : 'border-line bg-surface/80 hover:border-muted/60',
           )}
         >
