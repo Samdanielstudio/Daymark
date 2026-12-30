@@ -2,7 +2,9 @@
  * Widget catalogue, layout types, and persistence helpers for the customisable Dashboard.
  * Widgets always read live data from the existing Daymark store — zero duplicate databases.
  */
+import { scheduleCloudPush } from './cloud';
 import { getSettings, setSettings } from './settings';
+import { getData } from './store';
 
 export type WidgetSize = 'small' | 'medium' | 'large' | 'full';
 export type WidgetCategory = 'Daily' | 'Vehicles' | 'Finance' | 'Subscriptions' | 'Reminders' | 'Archive';
@@ -127,6 +129,7 @@ export function loadDashboardWidgets(): WidgetInstance[] {
 
 export function saveDashboardWidgets(widgets: WidgetInstance[]) {
   setSettings({ dashboardWidgets: widgets });
+  scheduleCloudPush(getData);
 }
 
 export function createWidgetInstance(type: WidgetType): WidgetInstance {

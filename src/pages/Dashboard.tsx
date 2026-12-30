@@ -71,7 +71,7 @@ export function Dashboard() {
   const settings = useSettings();
   const ui = useUI();
   const [now, setNow] = useState(() => new Date());
-  const [widgets, setWidgets] = useState<WidgetInstance[]>(() => loadDashboardWidgets());
+  const widgets: WidgetInstance[] = loadDashboardWidgets();
   const [editMode, setEditMode] = useState(false);
   const [showLib, setShowLib] = useState(false);
   const [settingsId, setSettingsId] = useState('');
@@ -84,7 +84,6 @@ export function Dashboard() {
   }, []);
 
   const persistWidgets = (next: WidgetInstance[]) => {
-    setWidgets(next);
     saveDashboardWidgets(next);
   };
   const addWidget = (type: WidgetType) => {

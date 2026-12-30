@@ -52,7 +52,12 @@ export async function pushToCloud(data: Data): Promise<boolean> {
       body: JSON.stringify({
         sync_key: s.syncKey.trim(),
         data,
-        settings: { currency: s.currency, profileName: s.profileName },
+        settings: {
+          currency: s.currency,
+          profileName: s.profileName,
+          dashboardWidgets: s.dashboardWidgets,
+          maintThresholds: s.maintThresholds,
+        },
         updated_at: now,
       }),
     });
@@ -101,6 +106,8 @@ export async function pullFromCloud(force = false): Promise<'pulled' | 'empty' |
     const patch: Record<string, any> = { lastCloudSync: row.updated_at || new Date().toISOString() };
     if (typeof parsed.settings?.currency === 'string' && /^[A-Z]{3}$/.test(parsed.settings.currency)) patch.currency = parsed.settings.currency;
     if (typeof parsed.settings?.profileName === 'string' && parsed.settings.profileName.trim()) patch.profileName = parsed.settings.profileName.trim();
+    if (Array.isArray(parsed.settings?.dashboardWidgets)) patch.dashboardWidgets = parsed.settings.dashboardWidgets;
+    if (parsed.settings?.maintThresholds && typeof parsed.settings.maintThresholds === 'object') patch.maintThresholds = parsed.settings.maintThresholds;
     setSettings(patch);
     emit({ syncing: false, error: '' });
     return 'pulled';
