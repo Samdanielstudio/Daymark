@@ -100,8 +100,28 @@ export function App() {
 
   return <UIContext.Provider value={ui}>
     <aside className="fixed inset-y-0 left-0 hidden w-56 flex-col gap-1 border-r border-line bg-surface p-3 md:flex">
-      <div className="mb-2 border-b border-line px-2 pb-3 pt-1">
+      <div className="mb-2 flex items-center gap-2 border-b border-line px-2 pb-3 pt-1">
         <span className="font-mono text-xs font-semibold uppercase tracking-[0.18em] text-fg">Daymark</span>
+        <span
+          title={
+            !isCloudConfigured() ? 'Supabase sync off'
+              : cloud.error ? `Sync error: ${cloud.error}`
+                : cloud.syncing ? 'Syncing with Supabase…'
+                  : 'Supabase synced'
+          }
+          aria-label={
+            !isCloudConfigured() ? 'Sync off'
+              : cloud.error ? 'Sync error'
+                : cloud.syncing ? 'Syncing'
+                  : 'Synced'
+          }
+          className={cx(
+            'size-2 shrink-0 rounded-full',
+            !isCloudConfigured() || cloud.error ? 'bg-bad'
+              : cloud.syncing ? 'bg-warn animate-pulse'
+                : 'bg-emerald-500',
+          )}
+        />
       </div>
       <Button variant="primary" className="mb-3 w-full" onClick={() => open({ kind: 'add' })}><LuPlus size={14} />Add anything</Button>
       <div className="mb-1 px-3 font-mono text-[10px] uppercase tracking-[0.14em] text-muted/70">Workspace</div>
