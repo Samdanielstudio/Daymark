@@ -2,7 +2,7 @@
 import { useSyncExternalStore } from 'react';
 import { isCloudConfigured, pullFromCloud, pushToCloud, scheduleCloudPush } from './cloud';
 import { openDb, readAll, writeDiff } from './db';
-import { ensureSmartCategories, seedData } from './defaults';
+import { ensureDefaultRoutines, ensureSmartCategories, seedData } from './defaults';
 import { missingItems } from './engine';
 import { emptyData, SCHEMA_VERSION, type Data, type Table } from './types';
 import { consolidateVehicleData } from './vehicleConsolidate';
@@ -67,7 +67,7 @@ export async function init() {
     await openDb();
     const { data, initialised } = await readAll();
     if (initialised) {
-      const consolidated = ensureSmartCategories(consolidateVehicleData(data));
+      const consolidated = ensureDefaultRoutines(ensureSmartCategories(consolidateVehicleData(data)));
       set({ data: consolidated, ready: true });
       if (consolidated !== data) persist(data, consolidated, false);
     } else {

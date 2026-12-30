@@ -26,7 +26,7 @@ export const repeatLabel = (r: Recurrence) => {
   const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   if (r.freq === 'multi_weekly') {
     const c = r.count || r.weekdays?.length || 2;
-    const days = r.weekdays?.length ? [...r.weekdays].sort().map(i => dayNames[i]).join(', ') : 'auto-distributed';
+    const days = r.weekdays?.length ? [...r.weekdays].sort().map(i => dayNames[i]).join(', ') : 'pick weekdays';
     return `${c}×/week · ${days}`;
   }
   if (r.freq === 'multi_monthly') {
@@ -50,7 +50,7 @@ const REMIND: Field[] = [
 ];
 const repeatFields = (freqs: [string, string][]): Field[] => [
   { key: 'freq', label: 'Repeats', type: 'select', options: freqs, half: true },
-  { key: 'count', label: 'Times per week', type: 'select', half: true, show: v => v.freq === 'multi_weekly', options: [['2', 'Twice per week'], ['3', '3 times per week'], ['4', '4 times per week'], ['5', '5 times per week'], ['6', '6 times per week']] },
+  { key: 'count', label: 'Times per week', type: 'select', half: true, show: v => v.freq === 'multi_weekly', options: [['1', '1 day per week'], ['2', '2 days per week'], ['3', '3 days per week'], ['4', '4 days per week'], ['5', '5 days per week'], ['6', '6 days per week']] },
   { key: 'count', label: 'Times per month', type: 'number', half: true, show: v => v.freq === 'multi_monthly', hint: 'Leave days blank to auto-distribute' },
   { key: 'monthDaysText', label: 'Days of month (optional)', half: true, show: v => v.freq === 'multi_monthly', placeholder: 'e.g. 1, 15' },
   { key: 'weekdays', label: 'Specific weekdays (optional)', type: 'weekdays', show: v => v.freq === 'multi_weekly' },
@@ -129,7 +129,7 @@ function SeriesDialog({ d, data, onClose }: { d: Extract<Dialog, { kind: 'series
     const rec: Recurrence = {
       freq,
       ...(freq === 'custom' ? { interval: Math.max(1, Math.floor(num(interval))), unit, weekdays: unit === 'week' ? weekdays : [] } : {}),
-      ...(freq === 'multi_weekly' ? { count: Math.max(2, Math.min(6, Math.floor(num(count) || 2))), weekdays: weekdays?.length ? weekdays : [] } : {}),
+      ...(freq === 'multi_weekly' ? { count: Math.max(1, Math.min(6, Math.floor(num(count) || 2))), weekdays: weekdays?.length ? weekdays : [] } : {}),
       ...(freq === 'multi_monthly' ? { count: Math.max(2, Math.floor(num(count) || 2)), ...(parsedMonthDays.length ? { monthDays: parsedMonthDays } : {}) } : {}),
       ...(until && freq !== 'none' ? { until } : {}),
     };

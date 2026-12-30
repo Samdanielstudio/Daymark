@@ -1,5 +1,5 @@
-import { addDays, addMonths, today } from './dates';
-import type { Activity, Category, CategoryKind, Data, Reminder, Vehicle } from './types';
+import { today } from './dates';
+import type { Activity, Category, CategoryKind, Data, Reminder, Series, Vehicle } from './types';
 import { emptyData } from './types';
 
 const TASKS: [string, string, string[], 'household' | 'personal'][] = [
@@ -124,6 +124,49 @@ export function tvsPreset(_baseDate = today()): { vehicles: Vehicle[]; reminders
   return { vehicles, reminders: [] };
 }
 
+const DEFAULT_ROUTINES: { id: string; title: string; categoryId: string; freq: Series['rec']['freq']; count?: number }[] = [
+  { id: 'task-def-laundry', title: 'Laundry', categoryId: 'task-laundry', freq: 'multi_weekly', count: 2 },
+  { id: 'task-def-oil-bath', title: 'Oil Bath', categoryId: 'task-care', freq: 'multi_weekly', count: 2 },
+  { id: 'task-def-garbage-disposal', title: 'Garbage Disposal', categoryId: 'hh-waste-disposal', freq: 'multi_weekly', count: 3 },
+  { id: 'task-def-dusting-floor', title: 'Dusting and Floor Cleaning', categoryId: 'hh-floor-cleaning', freq: 'multi_weekly', count: 2 },
+  { id: 'task-def-kitchen-cleaning', title: 'Kitchen Cleaning', categoryId: 'hh-kitchen-cleaning', freq: 'multi_weekly', count: 3 },
+  { id: 'task-def-home-cleaning', title: 'Complete Home Cleaning', categoryId: 'hh-general-cleaning', freq: 'multi_weekly', count: 1 },
+  { id: 'task-def-cooking', title: 'Cooking', categoryId: 'task-cooking', freq: 'daily' },
+];
+
+/** Non-destructively create default editable recurring routines once (never duplicates). */
+export function ensureDefaultRoutines(d: Data): Data {
+  const t = today();
+  const existingIds = new Set(d.series.map(s => s.id));
+  const existingTitles = new Set(d.series.filter(s => s.kind === 'task').map(s => s.title.trim().toLowerCase()));
+  const add: Series[] = [];
+  for (const r of DEFAULT_ROUTINES) {
+    if (existingIds.has(r.id) || existingTitles.has(r.title.toLowerCase())) continue;
+    add.push({
+      id: r.id,
+      kind: 'task',
+      title: r.title,
+      description: '',
+      categoryId: r.categoryId,
+      typeId: '',
+      priority: 'medium',
+      notes: '',
+      amount: 0,
+      provider: '',
+      method: '',
+      remind: false,
+      remindDays: 0,
+      remindTime: '09:00',
+      rec: r.freq === 'daily' ? { freq: 'daily' } : { freq: 'multi_weekly', count: r.count, weekdays: [] },
+      start: t,
+      from: t,
+      status: 'active',
+      createdAt: new Date().toISOString(),
+    });
+  }
+  return add.length ? { ...d, series: [...d.series, ...add] } : d;
+}
+
 export function seedData(): Data {
   const categories: Category[] = [];
   const activities: Activity[] = [];
@@ -135,5 +178,5 @@ export function seedData(): Data {
     names.forEach((name, order) => categories.push({ id: `${kind}-${slug(name)}`, kind: kind as CategoryKind, name, order }));
   }
   const { vehicles, reminders } = tvsPreset();
-  return ensureSmartCategories({ ...emptyData(), categories, activities, vehicles, reminders });
+  return ensureDefaultRoutines(ensureSmartCategories({ ...emptyData(), categories, activities, vehicles, reminders }));
 }

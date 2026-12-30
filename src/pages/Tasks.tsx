@@ -197,13 +197,28 @@ export function Tasks() {
       </div>
     </div>
 
-    {section === 'today' && <Card title={`Today's tasks (${shownToday.length})`}>
-      {shownToday.length
-        ? <ul>{shownToday.map(i => <CompactTaskRow key={i.id} item={i} categoryLabel={catName(data, i.categoryId)} />)}</ul>
-        : <Empty action={<Button onClick={() => ui.open({ kind: 'series', type: 'task', prefill: { start: t } })}>Add task</Button>}>
-            {q ? 'No tasks match your filter.' : 'No tasks scheduled for today.'}
-          </Empty>}
-    </Card>}
+    {section === 'today' && <>
+      <Card title={`Today's tasks (${shownToday.length})`}>
+        {shownToday.length
+          ? <ul>{shownToday.map(i => <CompactTaskRow key={i.id} item={i} categoryLabel={catName(data, i.categoryId)} />)}</ul>
+          : <Empty action={<Button onClick={() => ui.open({ kind: 'series', type: 'task', prefill: { start: t } })}>Add task</Button>}>
+              {q ? 'No tasks match your filter.' : 'No tasks scheduled for today.'}
+            </Empty>}
+      </Card>
+      {(() => {
+        const unscheduled = series.filter(s => s.status === 'active' && s.rec.freq === 'multi_weekly' && !s.rec.weekdays?.length);
+        if (!unscheduled.length) return null;
+        return <Card title={`Pick weekdays (${unscheduled.length} unscheduled)`}>
+          <ul className="divide-y divide-line">{unscheduled.map(s => <li key={s.id} className="flex items-center justify-between gap-3 py-2">
+            <div className="min-w-0">
+              <div className="truncate text-sm font-medium text-fg">{s.title}</div>
+              <div className="font-mono text-[10px] text-muted">{s.rec.count || 2} days/week · no weekdays selected yet</div>
+            </div>
+            <Button variant="ghost" className="!min-h-8 !px-2.5 !text-[10px]" onClick={() => ui.open({ kind: 'series', type: 'task', id: s.id })}>Pick days</Button>
+          </li>)}</ul>
+        </Card>;
+      })()}
+    </>}
 
     {section === 'activities' && <ActivitiesView />}
 

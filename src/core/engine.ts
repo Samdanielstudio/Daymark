@@ -38,7 +38,9 @@ export function occurrenceDates(rec: Recurrence, start: ISODate, from: ISODate, 
   const LIMIT = 2000;
 
   if (rec.freq === 'multi_weekly') {
-    const days = rec.weekdays?.length ? [...new Set(rec.weekdays)] : distributeWeekdays(rec.count || 2, parse(start).getDay());
+    // Keep unscheduled until the user explicitly selects weekdays
+    if (!rec.weekdays?.length) return [];
+    const days = [...new Set(rec.weekdays)];
     for (let d = lower; d <= end && out.length < LIMIT; d = addDays(d, 1)) {
       if (days.includes(parse(d).getDay())) out.push(d);
     }
