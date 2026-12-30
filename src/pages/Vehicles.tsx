@@ -535,16 +535,16 @@ export function Vehicles() {
 
     {tab === 'insurance' && (() => {
       const insCatId = 'service-insurance-renewal';
-      const insReminders = data.reminders.filter(r => r.vehicleId === v.id && r.typeId === insCatId && r.status === 'open').sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999'));
-      const nextIns = insReminders[0];
-      const insDays = nextIns?.dueDate ? diffDays(t, nextIns.dueDate) : null;
+      const insPolicies = data.reminders
+        .filter(r => r.vehicleId === v.id && r.typeId === insCatId && r.status === 'open')
+        .sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999'));
       const parseFrom = (notes?: string) => notes?.match(/From:\s*(\d{4}-\d{2}-\d{2})/)?.[1] || '';
-      const fromDate = parseFrom(nextIns?.notes);
+      const cleanNote = (notes?: string) => (notes || '').replace(/From:\s*\d{4}-\d{2}-\d{2}\s*·?\s*/, '').trim();
       const saveIns = () => {
         if (!insTill) { ui.toast('Select a Till date'); return; }
         const noteText = [insFrom ? `From: ${insFrom}` : '', insNote.trim()].filter(Boolean).join(' · ');
         A.saveReminder({
-          id: nextIns?.id ?? A.uid(),
+          id: A.uid(),
           vehicleId: v.id,
           typeId: insCatId,
           dueDate: insTill,
@@ -557,23 +557,40 @@ export function Vehicles() {
         setInsFrom('');
         setInsTill('');
         setInsNote('');
-        ui.toast('Insurance dates saved');
+        ui.toast('Insurance policy added');
       };
       const inputCls = 'min-h-10 w-full rounded-[2px] border border-line bg-bg px-3 font-mono text-xs text-fg outline-none focus:border-accent';
       return <div className="flex flex-col gap-3">
-        <Card title="Vehicle Insurance">
-          {nextIns?.dueDate && <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[2px] border border-line bg-bg p-3">
-            <div>
-              <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted">Current Insurance</div>
-              <div className="mt-1 font-mono text-sm text-fg">
-                {fromDate ? `${fmtDate(fromDate)} → ` : 'Till '}{fmtDate(nextIns.dueDate)}
-              </div>
-              {nextIns.notes && <div className="mt-0.5 text-xs text-muted">{nextIns.notes.replace(/From:\s*\d{4}-\d{2}-\d{2}\s*·?\s*/, '')}</div>}
+        <Card title={`Insurance policies (${insPolicies.length})`}>
+          {insPolicies.length ? (
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              {insPolicies.map(p => {
+                const fromDate = parseFrom(p.notes);
+                const label = cleanNote(p.notes) || 'Insurance policy';
+                const d = p.dueDate ? diffDays(t, p.dueDate) : null;
+                return <article key={p.id} className="flex min-w-0 flex-col justify-between rounded-[2px] border border-line bg-bg p-3.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-medium text-fg">{label}</div>
+                      <div className="mt-1 font-mono text-xs text-muted">
+                        {fromDate ? `${fmtDate(fromDate)} → ` : 'Till '}{fmtDate(p.dueDate)}
+                      </div>
+                    </div>
+                    <Badge tone={d !== null && d < 0 ? 'bad' : d !== null && d <= 30 ? 'warn' : 'good'}>
+                      {d !== null && d < 0 ? `Expired (${-d}d ago)` : d !== null && d <= 30 ? `Renew in ${d}d` : `Valid (${d ?? 0}d left)`}
+                    </Badge>
+                  </div>
+                  <div className="mt-3 flex justify-end gap-2">
+                    <Button variant="quiet" className="!min-h-7 !px-2 !text-[10px]" onClick={() => ui.open({ kind: 'reminder', id: p.id })}>Edit</Button>
+                    <Button variant="danger" className="!min-h-7 !px-2 !text-[10px]" onClick={() => { A.deleteReminder(p.id); ui.toast('Insurance removed'); }}>Remove</Button>
+                  </div>
+                </article>;
+              })}
             </div>
-            <Badge tone={insDays! < 0 ? 'bad' : insDays! <= 30 ? 'warn' : 'good'}>
-              {insDays! < 0 ? `Expired (${-insDays!}d ago)` : insDays! <= 30 ? `Renew in ${insDays!}d` : `Valid (${insDays}d left)`}
-            </Badge>
-          </div>}
+          ) : <Empty>No insurance policies added for {v.name} yet.</Empty>}
+        </Card>
+
+        <Card title="Add insurance policy">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1.5 block font-mono text-[10px] uppercase tracking-[0.12em] text-muted">From date</label>
@@ -584,13 +601,12 @@ export function Vehicles() {
               <input type="date" className={inputCls} value={insTill} onChange={(e: any) => setInsTill(e.target.value)} />
             </div>
             <div className="sm:col-span-2">
-              <label className="mb-1.5 block font-mono text-[10px] uppercase tracking-[0.12em] text-muted">Insurer / Policy # (optional)</label>
-              <input className={inputCls} placeholder="e.g. Acko / Policy #12345" value={insNote} onChange={(e: any) => setInsNote(e.target.value)} />
+              <label className="mb-1.5 block font-mono text-[10px] uppercase tracking-[0.12em] text-muted">Insurer / Type / Policy # (optional)</label>
+              <input className={inputCls} placeholder="e.g. Acko Own Damage / Third-Party #12345" value={insNote} onChange={(e: any) => setInsNote(e.target.value)} />
             </div>
           </div>
-          <div className="mt-3 flex justify-end gap-2">
-            {nextIns && <Button variant="danger" className="!min-h-9 !text-[10px]" onClick={() => { A.deleteReminder(nextIns.id); ui.toast('Insurance removed'); }}>Remove</Button>}
-            <Button variant="primary" className="!min-h-9 !text-[10px]" onClick={saveIns}>{nextIns ? 'Update Insurance Dates' : 'Save Insurance Dates'}</Button>
+          <div className="mt-3 flex justify-end">
+            <Button variant="primary" className="!min-h-9 !text-[10px]" onClick={saveIns}><LuPlus size={13} />Add Insurance Policy</Button>
           </div>
         </Card>
       </div>;
