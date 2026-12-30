@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { LuDownload } from 'react-icons/lu';
-import { monthWorkbook } from '../core/excel';
+import { ALL_EXPORT_SECTIONS, monthWorkbook, rangeWorkbook, type ExportSection } from '../core/excel';
 import { saveFile } from '../core/platform';
-import { fmtMonth, monthOf, shiftMonth, today } from '../core/dates';
+import { fmtMonth, monthEnd, monthOf, monthStart, shiftMonth, today } from '../core/dates';
 import { monthStats } from '../core/engine';
 import { money, useSettings } from '../core/settings';
 import { useStore } from '../core/store';
@@ -21,6 +21,30 @@ export function Archive() {
   const months = [...recorded].sort().reverse();
   const [a, setA] = useState(ui.month);
   const [b, setB] = useState(shiftMonth(ui.month, -1));
+  const [fromDate, setFromDate] = useState(monthStart(ui.month));
+  const [toDate, setToDate] = useState(monthEnd(ui.month));
+  const [sections, setSections] = useState<ExportSection[]>(ALL_EXPORT_SECTIONS);
+  const toggleSection = (s: ExportSection) =>
+    setSections(cur => cur.includes(s) ? cur.filter(x => x !== s) : [...cur, s]);
+  const SECTION_LABELS: [ExportSection, string][] = [
+    ['summary', 'Summary'],
+    ['tasks', 'Tasks'],
+    ['money', 'Finance / Money'],
+    ['bills', 'Bills'],
+    ['subs', 'Subscriptions'],
+    ['vehicles', 'Vehicles'],
+  ];
+  const exportRange = async () => {
+    if (!sections.length) return ui.toast('Select at least one section to export');
+    if (!fromDate || !toDate || fromDate > toDate) return ui.toast('Choose a valid From and To date');
+    const r = await saveFile(
+      `daymark-${fromDate}_to_${toDate}.xlsx`,
+      rangeWorkbook(data, fromDate, toDate, sections),
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    if (r === 'saved') ui.toast(`Exported ${sections.length} section${sections.length > 1 ? 's' : ''} to Excel`);
+    else if (r === 'unavailable') ui.toast('Saving files is not available in this view');
+  };
   const choices = [...new Set([...months, a, b])].sort().reverse();
   const stats = new Map(months.map(m => [m, monthStats(data, m)]));
   const last = Array.from({ length: 12 }, (_, i) => shiftMonth(ui.month, i - 11)).map(m => ({ m, s: monthStats(data, m) }));
@@ -46,9 +70,39 @@ export function Archive() {
   </Card>;
 
   return <div className="flex flex-col gap-4">
-    <Card title="Export to Excel">
-      <p className="mb-3 text-sm text-muted">Summary, tasks, money, bills, subscriptions and vehicle records for {fmtMonth(ui.month)}. Use the month selector to pick another month.</p>
-      <Button variant="primary" onClick={() => excel(ui.month)}><LuDownload />Download {fmtMonth(ui.month)}</Button>
+    <Card title="Custom Export to Excel">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <label className="block">
+          <span className="mb-1 block font-mono text-[10px] uppercase tracking-[0.12em] text-muted">From date</span>
+          <input type="date" className={select} value={fromDate} onChange={(e: any) => setFromDate(e.target.value)} />
+        </label>
+        <label className="block">
+          <span className="mb-1 block font-mono text-[10px] uppercase tracking-[0.12em] text-muted">To date</span>
+          <input type="date" className={select} value={toDate} onChange={(e: any) => setToDate(e.target.value)} />
+        </label>
+      </div>
+      <div className="mt-3">
+        <div className="mb-2 flex items-center justify-between">
+          <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted">Select sections to include</span>
+          <div className="flex gap-2">
+            <button type="button" className="font-mono text-[10px] uppercase tracking-wider text-accent-strong hover:underline" onClick={() => setSections(ALL_EXPORT_SECTIONS)}>All</button>
+            <button type="button" className="font-mono text-[10px] uppercase tracking-wider text-muted hover:text-fg hover:underline" onClick={() => setSections([])}>Clear</button>
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {SECTION_LABELS.map(([key, label]) => {
+            const on = sections.includes(key);
+            return <label key={key} className={cx('flex cursor-pointer items-center gap-2 rounded-[2px] border px-2.5 py-2 text-xs transition-colors', on ? 'border-accent bg-accent/15 text-fg' : 'border-line bg-bg text-muted hover:text-fg')}>
+              <input type="checkbox" checked={on} onChange={() => toggleSection(key)} className="size-3.5 accent-[var(--color-accent)]" />
+              <span>{label}</span>
+            </label>;
+          })}
+        </div>
+      </div>
+      <div className="mt-4 flex flex-wrap gap-2">
+        <Button variant="primary" onClick={exportRange}><LuDownload />Download Selected ({sections.length})</Button>
+        <Button onClick={() => excel(ui.month)}><LuDownload />Download {fmtMonth(ui.month)}</Button>
+      </div>
     </Card>
     <div className="grid gap-4 lg:grid-cols-2">
       <Chart title="Spending, last 12 months" value={(s: any) => s.expenses} max={maxSpend} label={(s: any) => money(s.expenses)} />
