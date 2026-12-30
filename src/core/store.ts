@@ -17,13 +17,13 @@ const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('
 export const getData = () => state.data;
 export const useStore = () => useSyncExternalStore((f: () => void) => { listeners.add(f); return () => listeners.delete(f); }, () => state);
 
-function persist(prev: Data, next: Data) {
+function persist(prev: Data, next: Data, syncCloud = true) {
   if (!state.persistent) return;
   queue = queue.then(() => writeDiff(prev, next, SCHEMA_VERSION))
     .then(() => {
       channel?.postMessage('changed');
       if (state.error) set({ error: '' });
-      scheduleCloudPush(getData);
+      if (syncCloud) scheduleCloudPush(getData);
     })
     .catch(e => set({ error: `Your last change could not be saved (${e?.name || 'storage error'}). Export a backup now.` }));
 }
@@ -53,10 +53,14 @@ export const remove = <K extends Table>(d: Data, table: K, match: (x: Data[K][nu
   return kept.length === rows.length ? d : { ...d, [table]: kept };
 };
 
-export const generate = () => update(d => {
-  const extra = missingItems(d);
-  return extra.length ? { ...d, items: [...d.items, ...extra] } : d;
-});
+export const generate = () => {
+  const prev = state.data;
+  const extra = missingItems(prev);
+  if (!extra.length) return;
+  const next = { ...prev, items: [...prev.items, ...extra] };
+  set({ data: next });
+  persist(prev, next, false);
+};
 
 export async function init() {
   try {
@@ -65,10 +69,10 @@ export async function init() {
     if (initialised) {
       const consolidated = ensureSmartCategories(consolidateVehicleData(data));
       set({ data: consolidated, ready: true });
-      if (consolidated !== data) persist(data, consolidated);
+      if (consolidated !== data) persist(data, consolidated, false);
     } else {
       set({ data: seedData(), ready: true });
-      persist(emptyData(), state.data);
+      persist(emptyData(), state.data, false);
     }
     navigator.storage?.persist?.().catch(() => {});
   } catch {
