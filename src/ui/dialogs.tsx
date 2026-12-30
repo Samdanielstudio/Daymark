@@ -4,11 +4,15 @@ import { LuArrowDownLeft, LuArrowUpRight, LuBell, LuCar, LuLandmark, LuListCheck
 import * as A from '../core/actions';
 import { today, fmtDate, monthOf } from '../core/dates';
 import { makeItem } from '../core/engine';
+import { validateOdometer } from '../core/maintenance';
 import { getSettings, money, setSettings } from '../core/settings';
 import { getData, useStore } from '../core/store';
 import type { CategoryKind, Data, Recurrence, Series } from '../core/types';
+import { canonicalVehicleKey } from '../core/vehicleConsolidate';
+import { matchVehicleProfile, VEHICLE_PROFILES } from '../core/vehicleDb';
 import { ask, useUI, type Dialog } from './context';
 import { Button, FormModal, Modal, type Field } from './kit';
+import { ComponentActionDialog, DeferComponentDialog, MaintThresholdsDialog, ServiceEventDialog, VariantConfirmDialog } from './vehicleDialogs';
 
 export const catName = (d: Data, id: string) => d.categories.find(c => c.id === id)?.name ?? 'Uncategorised';
 export const cats = (d: Data, kind: CategoryKind, keep?: string) =>
@@ -176,20 +180,78 @@ function TxDialog({ d, data, onClose }: { d: Extract<Dialog, { kind: 'tx' }>; da
 function VehicleDialog({ id, data, onClose }: { id?: string; data: Data; onClose: () => void }) {
   const ui = useUI();
   const v = data.vehicles.find(x => x.id === id);
+  const profileOptions: [string, string][] = [
+    ['', 'Auto-detect / custom vehicle'],
+    ...VEHICLE_PROFILES.map(p => [p.id, `${p.model} · ${p.variant}`] as [string, string]),
+  ];
   return <FormModal title={v ? 'Edit vehicle' : 'New vehicle'} onClose={onClose}
-    initial={v ?? { name: '', reg: '', manufacturer: '', model: '', type: '', purchaseDate: '', odometer: '', notes: '' }}
+    initial={v ?? { name: '', reg: '', manufacturer: '', model: '', type: 'Motorcycle', profileId: '', brakeVariant: '', purchaseDate: '', odometer: '', notes: '' }}
+    before={(vals: any) => {
+      const detected = vals.profileId
+        ? VEHICLE_PROFILES.find(p => p.id === vals.profileId)
+        : matchVehicleProfile(vals.manufacturer, vals.model, vals.name);
+      const proposedKey = canonicalVehicleKey({
+        id: v?.id,
+        profileId: detected?.id || vals.profileId || undefined,
+        manufacturer: vals.manufacturer,
+        model: vals.model,
+        name: vals.name,
+        reg: vals.reg,
+      });
+      const existingMaster = !v && (vals.profileId || vals.name || vals.reg)
+        ? data.vehicles.find(x => canonicalVehicleKey(x) === proposedKey)
+        : undefined;
+      if (!detected && !existingMaster) return null;
+      return <div className="mb-4 flex flex-col gap-2">
+        {existingMaster && <div className="rounded-[2px] border border-warn/50 bg-bg p-3 text-xs text-warn">
+          <div className="font-mono text-[10px] uppercase tracking-[0.12em]">Existing master record detected</div>
+          <p className="mt-1 text-fg/90">Saving will merge these details into <strong>{existingMaster.name}</strong> instead of creating a duplicate vehicle.</p>
+        </div>}
+        {detected && <div className="rounded-[2px] border border-line bg-bg p-3 text-xs">
+          <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-accent-strong">Matched backend database</div>
+          <div className="mt-1 font-medium text-fg">{detected.model} · {detected.variant}</div>
+          <div className="mt-0.5 font-mono text-[10px] text-muted">{detected.engineOilSpec}</div>
+        </div>}
+      </div>;
+    }}
     fields={[
+      { key: 'profileId', label: 'Maintenance profile', type: 'select', options: profileOptions, hint: 'Automatically links manufacturer schedule & component database' },
       { key: 'name', label: 'Vehicle name', required: true },
       { key: 'reg', label: 'Registration number', half: true },
-      { key: 'manufacturer', label: 'Manufacturer', half: true, placeholder: 'Honda, Hyundai…' },
-      { key: 'model', label: 'Model', half: true, placeholder: 'City, Activa…' },
-      { key: 'type', label: 'Vehicle type', half: true, placeholder: 'Car, scooter, bike…' },
+      { key: 'manufacturer', label: 'Manufacturer', half: true, placeholder: 'TVS Motor Company, Honda…' },
+      { key: 'model', label: 'Model', half: true, placeholder: 'Apache RTR 160 4V, Jupiter…' },
+      { key: 'type', label: 'Vehicle type', half: true, placeholder: 'Motorcycle, Scooter…' },
+      { key: 'brakeVariant', label: 'Brake variant (optional)', half: true, placeholder: 'Dual Disc / ABS, Drum…' },
       { key: 'purchaseDate', label: 'Purchase date', type: 'date', half: true },
       { key: 'odometer', label: 'Odometer (km)', type: 'number', half: true },
       { key: 'notes', label: 'Notes', type: 'textarea' },
     ]}
-    onSave={(x: any) => { A.saveVehicle({ ...x, id: v?.id ?? A.uid(), name: x.name.trim(), odometer: num(x.odometer) }); ui.toast('Vehicle saved'); ui.go('vehicles'); }}
-    extra={v && <Button variant="danger" onClick={() => ask(ui, `Delete ${v.name}?`, 'Its maintenance records, odometer logs, PUC certs and reminders will be removed. Money already spent stays in Finance.', () => { A.deleteVehicle(v.id); onClose(); })}>Delete</Button>} />;
+    onSave={(x: any) => {
+      const matched = x.profileId
+        ? VEHICLE_PROFILES.find(p => p.id === x.profileId)
+        : matchVehicleProfile(x.manufacturer, x.model, x.name);
+      const isSameProfile = v?.profileId && matched?.id === v.profileId;
+      const res = A.saveVehicle({
+        ...x,
+        id: v?.id ?? A.uid(),
+        name: x.name.trim(),
+        odometer: num(x.odometer),
+        profileId: matched?.id ?? (x.profileId || undefined),
+        manufacturer: x.manufacturer || matched?.manufacturer || '',
+        model: x.model || matched?.model || '',
+        type: x.type || matched?.category || '',
+        modelYear: matched?.modelYear ?? v?.modelYear,
+        variant: matched?.variant ?? v?.variant,
+        variantConfirmed: isSameProfile ? v?.variantConfirmed : (matched ? !matched.requiresVariantConfirmation : true),
+      });
+      ui.toast(
+        res.merged
+          ? `Merged into existing ${res.name} master profile (no duplicate created)`
+          : matched ? `Saved · linked to ${matched.model}` : 'Vehicle saved',
+      );
+      ui.go('vehicles');
+    }}
+    extra={v && <Button variant="danger" onClick={() => ask(ui, `Delete ${v.name}?`, 'Its maintenance records, service history, odometer logs, PUC certs and reminders will be removed. Money already spent stays in Finance.', () => { A.deleteVehicle(v.id); onClose(); })}>Delete</Button>} />;
 }
 
 function NeedVehicle({ onClose }: { onClose: () => void }) {
@@ -305,19 +367,83 @@ function OdometerDialog({ d, data, onClose }: { d: Extract<Dialog, { kind: 'odom
   if (!data.vehicles.length) return <NeedVehicle onClose={onClose} />;
   const entry = data.odometerLogs.find(o => o.id === d.id);
   const vid = entry?.vehicleId ?? d.vehicleId ?? data.vehicles[0].id;
-  return <FormModal title={entry ? 'Edit odometer reading' : 'Log odometer reading'} onClose={onClose}
-    initial={entry ?? { vehicleId: vid, date: today(), odometer: data.vehicles.find(v => v.id === vid)?.odometer || '', notes: '' }}
-    fields={[
-      { key: 'vehicleId', label: 'Vehicle', type: 'select', half: true, options: data.vehicles.map(v => [v.id, v.name]) },
-      { key: 'date', label: 'Date', type: 'date', required: true, half: true },
-      { key: 'odometer', label: 'Kilometres', type: 'number', required: true },
-      { key: 'notes', label: 'Notes', type: 'textarea' },
-    ]}
-    onSave={(v: any) => {
-      const triggered = A.saveOdometer({ ...v, id: entry?.id ?? A.uid(), odometer: num(v.odometer) });
-      ui.toast(triggered ? `Odometer updated · ${triggered} reminder${triggered > 1 ? 's' : ''} due/soon` : 'Odometer updated');
-    }}
-    extra={entry && <Button variant="danger" onClick={() => ask(ui, 'Delete this reading?', 'The odometer entry will be removed.', () => { A.deleteOdometer(entry.id); onClose(); })}>Delete</Button>} />;
+  const v = data.vehicles.find(x => x.id === vid) ?? data.vehicles[0];
+  const [vehicleId, setVehicleId] = useState(vid);
+  const [date, setDate] = useState(entry?.date ?? today());
+  const [odometer, setOdometer] = useState(String(entry?.odometer ?? v.odometer ?? ''));
+  const [notes, setNotes] = useState(entry?.notes ?? '');
+  const [confirmCorrection, setConfirmCorrection] = useState(false);
+  const [err, setErr] = useState('');
+
+  const curV = data.vehicles.find(x => x.id === vehicleId) ?? v;
+  const numVal = Number(odometer);
+  const check = odometer !== '' && Number.isFinite(numVal)
+    ? validateOdometer(curV, numVal, date, data, { allowCorrection: confirmCorrection })
+    : null;
+
+  const submit = () => {
+    if (odometer === '' || !Number.isFinite(numVal) || numVal < 0) {
+      setErr('Enter a valid odometer reading (0 or higher).'); return;
+    }
+    const res = validateOdometer(curV, numVal, date, data, { allowCorrection: confirmCorrection });
+    if (!res.ok) { setErr(res.message); return; }
+    if (res.kind === 'suspicious' && !confirmCorrection) {
+      setErr('Tick the confirmation checkbox below to save this large odometer jump.'); return;
+    }
+    const { triggered } = A.updateOdometerReading(curV.id, numVal, date, notes.trim(), { allowCorrection: confirmCorrection, existingEntryId: entry?.id });
+    const deltaStr = res.delta > 0 ? ` (+${res.delta.toLocaleString('en-IN')} km)` : res.delta < 0 ? ` (corrected ${res.delta.toLocaleString('en-IN')} km)` : '';
+    ui.toast(triggered ? `Odometer updated${deltaStr} · ${triggered} alert${triggered > 1 ? 's' : ''}` : `Odometer updated${deltaStr}`);
+    onClose();
+  };
+
+  const inputCls = 'w-full min-h-10 rounded-[2px] border border-line bg-bg px-3 text-[16px] sm:text-sm text-fg outline-none focus:border-accent';
+  const lblCls = 'mb-1.5 block font-mono text-[11px] uppercase tracking-[0.08em] text-muted';
+  return <Modal title={entry ? 'Edit odometer reading' : 'Update vehicle reading'} onClose={onClose} footer={<>
+    {entry && <div className="mr-auto"><Button variant="danger" onClick={() => ask(ui, 'Delete this reading?', 'The odometer entry will be removed.', () => { A.deleteOdometer(entry.id); onClose(); })}>Delete</Button></div>}
+    <Button onClick={onClose}>Cancel</Button>
+    <Button variant="primary" onClick={submit} data-testid="save">Update Reading</Button>
+  </>}>
+    <div className="flex flex-col gap-3.5">
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label className={lblCls}>Vehicle</label>
+          <select className={inputCls} value={vehicleId} onChange={(e: any) => { setVehicleId(e.target.value); setConfirmCorrection(false); setErr(''); }}>
+            {data.vehicles.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className={lblCls}>Date *</label>
+          <input type="date" className={inputCls} value={date} onChange={(e: any) => setDate(e.target.value)} />
+        </div>
+      </div>
+      <div>
+        <label className={lblCls}>Current odometer (km) * · Last: {(curV.odometer || 0).toLocaleString('en-IN')} km</label>
+        <input data-autofocus type="number" min={0} inputMode="decimal" className={inputCls + ' font-mono text-base'} value={odometer}
+          onChange={(e: any) => { setOdometer(e.target.value); setErr(''); }}
+          onKeyDown={(e: any) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } }} />
+      </div>
+      {check && check.kind === 'backward' && <div className="rounded-[2px] border border-bad/50 bg-bg p-3 text-xs text-bad">
+        <p>{check.message}</p>
+        <label className="mt-2 flex items-center gap-2 text-fg">
+          <input type="checkbox" checked={confirmCorrection} onChange={(e: any) => { setConfirmCorrection(e.target.checked); setErr(''); }} className="size-3.5 accent-[var(--color-accent)]" />
+          Correct previously entered reading
+        </label>
+      </div>}
+      {check && check.kind === 'suspicious' && <div className="rounded-[2px] border border-warn/50 bg-bg p-3 text-xs text-warn">
+        <p>{check.message}</p>
+        <label className="mt-2 flex items-center gap-2 text-fg">
+          <input type="checkbox" checked={confirmCorrection} onChange={(e: any) => { setConfirmCorrection(e.target.checked); setErr(''); }} className="size-3.5 accent-[var(--color-accent)]" />
+          Confirm this odometer reading is accurate
+        </label>
+      </div>}
+      {check && check.kind === 'ok' && <p className="font-mono text-[11px] text-accent-strong">{check.message}</p>}
+      <div>
+        <label className={lblCls}>Notes (optional)</label>
+        <textarea rows={2} className={inputCls + ' py-2'} value={notes} onChange={(e: any) => setNotes(e.target.value)} />
+      </div>
+      {err && <p className="text-xs text-bad" role="alert">{err}</p>}
+    </div>
+  </Modal>;
 }
 
 function PucDialog({ d, data, onClose }: { d: Extract<Dialog, { kind: 'puc' }>; data: Data; onClose: () => void }) {
@@ -438,6 +564,11 @@ export function DialogHost({ dialog, onClose }: { dialog: Dialog; onClose: () =>
     case 'activity': return <ActivityDialog d={dialog} {...p} />;
     case 'odometer': return <OdometerDialog d={dialog} {...p} />;
     case 'puc': return <PucDialog d={dialog} {...p} />;
+    case 'service-event': return <ServiceEventDialog d={dialog} {...p} />;
+    case 'component-action': return <ComponentActionDialog d={dialog} {...p} />;
+    case 'defer-component': return <DeferComponentDialog d={dialog} onClose={onClose} />;
+    case 'variant-confirm': return <VariantConfirmDialog d={dialog} {...p} />;
+    case 'maint-thresholds': return <MaintThresholdsDialog onClose={onClose} />;
     case 'debt': return <DebtDialog d={dialog} {...p} />;
     case 'repayment': return <RepaymentDialog d={dialog} {...p} />;
     case 'profile': return <ProfileDialog onClose={onClose} />;

@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react';
 import { LuBell, LuPencil, LuPlus } from 'react-icons/lu';
 import { addDays, fmtMonth, monthEnd, monthOf, monthStart, shiftMonth, today } from '../core/dates';
 import { itemsBetween, itemsInMonth, monthStats } from '../core/engine';
+import { evaluateAllVehicles } from '../core/maintenance';
 import { dueAlerts } from '../core/platform';
 import { initials, money, useSettings } from '../core/settings';
 import { useStore } from '../core/store';
 import { useUI } from '../ui/context';
-import { ArrowPill, Bar, Button, Card, Empty, IconButton, MiniBarChart, Ring, Stat } from '../ui/kit';
+import { ArrowPill, Badge, Bar, Button, Card, Empty, IconButton, MiniBarChart, Ring, Stat } from '../ui/kit';
 import { DueRow, ReminderRow, reminderState, TaskRow } from '../ui/rows';
 
 export function Dashboard() {
@@ -38,6 +39,7 @@ export function Dashboard() {
 
   const reminders = data.reminders.filter(r => r.status === 'open' && (current || monthOf(r.dueDate) === ui.month))
     .sort((a, b) => reminderState(a, data).rank - reminderState(b, data).rank);
+  const vehEvals = evaluateAllVehicles(data, settings.maintThresholds);
   const alerts = dueAlerts(data);
 
   const add = (label: string, dialog: any) => <Button onClick={() => ui.open(dialog)}><LuPlus size={13} />{label}</Button>;
@@ -240,9 +242,37 @@ export function Dashboard() {
         <Card title={current ? 'Subscription renewals' : 'Subscriptions'} action={<ArrowPill label="Open subscriptions" onClick={() => ui.go('subs')} />}>
           {subs.length ? <ul>{subs.slice(0, 5).map(i => <DueRow key={i.id} item={i} />)}</ul> : <Empty action={add('Add subscription', { kind: 'series', type: 'sub' })}>No renewals {current ? 'in the next 30 days' : 'this month'}.</Empty>}
         </Card>
-        <Card title={`Vehicle maintenance (${reminders.length})`} action={<ArrowPill label="Open vehicles" onClick={() => ui.go('vehicles')} />}>
-          {reminders.length ? <ul>{reminders.map(r => <ReminderRow key={r.id} r={r} data={data} />)}</ul>
-            : <Empty action={add(data.vehicles.length ? 'Add reminder' : 'Add vehicle', { kind: data.vehicles.length ? 'reminder' : 'vehicle' })}>Nothing scheduled.</Empty>}
+        <Card title="Vehicle maintenance" action={<ArrowPill label="Open vehicles" onClick={() => ui.go('vehicles')} />}>
+          {vehEvals.length ? (
+            <ul className="divide-y divide-line">
+              {vehEvals.map(ev => (
+                <li key={ev.vehicle.id} className="py-2.5 first:pt-0 last:pb-0">
+                  <button type="button" className="w-full text-left" onClick={() => ui.go('vehicles')}>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-sm font-medium text-fg">{ev.vehicle.name}</span>
+                      <Badge tone={ev.overallStatus === 'Overdue' ? 'bad' : ev.overallStatus === 'Good' ? 'good' : 'warn'}>{ev.overallStatus}</Badge>
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-muted">
+                      <span>{ev.currentOdometer.toLocaleString('en-IN')} km</span>
+                      <span>
+                        {ev.needsVariantConfirmation || ev.schedulePendingVerification
+                          ? 'Confirm variant'
+                          : ev.nextService
+                            ? `${ev.nextService.label}${ev.nextService.remainingKm !== null ? ` · ${ev.nextService.remainingKm < 0 ? `${Math.abs(ev.nextService.remainingKm).toLocaleString('en-IN')} km overdue` : `${ev.nextService.remainingKm.toLocaleString('en-IN')} km left`}` : ''}`
+                            : 'Up to date'}
+                      </span>
+                    </div>
+                    {ev.dashboardUpcoming.length > 0 && (
+                      <div className="mt-1 truncate font-mono text-[10px] text-muted/90">
+                        Next: {ev.dashboardUpcoming.slice(0, 2).map(x => `${x.componentName} (${x.actionLabel})`).join(' · ')}
+                      </div>
+                    )}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : reminders.length ? <ul>{reminders.map(r => <ReminderRow key={r.id} r={r} data={data} />)}</ul>
+            : <Empty action={add('Add vehicle', { kind: 'vehicle' })}>Nothing scheduled.</Empty>}
         </Card>
       </div>
     </div>

@@ -2,7 +2,7 @@
 import { emptyData, TABLES, type Data } from './types';
 
 const NAME = 'life-os';
-const VERSION = 2; // bump and add an upgrade step below; never drop existing stores
+const VERSION = 3; // bump and add an upgrade step below; never drop existing stores
 let handle: IDBDatabase | null = null;
 
 const req = <T>(r: IDBRequest<T>) => new Promise<T>((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });

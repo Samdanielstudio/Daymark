@@ -22,114 +22,42 @@ const LISTS: Record<Exclude<CategoryKind, 'task'>, string[]> = {
 };
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 
-export function tvsPreset(baseDate = today()): { vehicles: Vehicle[]; reminders: Reminder[] } {
+export function tvsPreset(_baseDate = today()): { vehicles: Vehicle[]; reminders: Reminder[] } {
   const vehicles: Vehicle[] = [
+    {
+      id: 'veh-tvs-apache',
+      name: 'TVS Apache RTR 160 4V',
+      reg: '',
+      manufacturer: 'TVS Motor Company',
+      model: 'Apache RTR 160 4V',
+      modelYear: '2025+',
+      variant: 'Post-August 2025 OBD II B (USD)',
+      type: 'Motorcycle',
+      purchaseDate: '2025-08-31',
+      odometer: 0,
+      profileId: 'tvs-apache-rtr-160-4v-2025',
+      variantConfirmed: true,
+      notes: 'Engine: 159.7 cc · Oil: TVS TRU4 Fully Synthetic, SAE 10W30, API-SL, JASO MA2.',
+    },
     {
       id: 'veh-tvs-jupiter',
       name: 'TVS Jupiter',
       reg: '',
-      manufacturer: 'TVS',
-      model: 'Jupiter 110',
+      manufacturer: 'TVS Motor Company',
+      model: 'TVS Jupiter',
+      modelYear: '2026',
+      variant: 'Confirm 110 vs 125',
       type: 'Scooter',
-      purchaseDate: '',
+      purchaseDate: '2026-09-27',
       odometer: 0,
-      notes: 'Free services: 500–750 km (2m), 2,500–3,000 km (4m), 5,000–6,000 km (8m), 8,500–9,000 km (12m). Thereafter 3,000 km / 4m inspection and 6,000 km / 8m major service.',
-    },
-    {
-      id: 'veh-tvs-apache',
-      name: 'TVS Apache RTR 160 4V (2025)',
-      reg: '',
-      manufacturer: 'TVS',
-      model: 'Apache RTR 160 4V (2025)',
-      type: 'Motorcycle',
-      purchaseDate: '',
-      odometer: 0,
-      notes: 'Free services: 500–750 km (1m), 2,500–3,000 km (3m), 5,000–6,000 km (6m), 8,500–9,000 km (9m), 11,500–12,000 km (12m). Thereafter 3,000 km / 3m inspection and 6,000 km / 6m major service.',
+      profileId: 'tvs-jupiter-110-2026',
+      variantConfirmed: false,
+      notes: 'Provisional Jupiter 110 reference (TVS TRU4 SKUUTA, SAE 10W30, API-SL, JASO MB). Confirm exact variant before activating schedule.',
     },
   ];
 
-  const reminders: Reminder[] = [
-    // TVS Jupiter
-    {
-      id: 'rem-jup-gen', vehicleId: 'veh-tvs-jupiter', typeId: 'service-general-servicing',
-      dueDate: addMonths(baseDate, 2), dueKm: 750, everyMonths: 4, everyKm: 3000, status: 'open',
-      notes: '1st service 500–750 km (2m), 2nd 2,500–3,000 km (4m), 3rd 5,000–6,000 km (8m), 4th 8,500–9,000 km (12m), then every 3,000 km / 4m. Include brake inspection.',
-    },
-    {
-      id: 'rem-jup-oil', vehicleId: 'veh-tvs-jupiter', typeId: 'service-engine-oil-replacement',
-      dueDate: addMonths(baseDate, 8), dueKm: 6000, everyMonths: 8, everyKm: 6000, status: 'open',
-      notes: 'Major service & engine oil replacement every 6,000 km / 8 months.',
-    },
-    {
-      id: 'rem-jup-air', vehicleId: 'veh-tvs-jupiter', typeId: 'service-air-filter-replacement',
-      dueDate: '', dueKm: 12000, everyMonths: 0, everyKm: 12000, status: 'open',
-      notes: 'Replace air filter at 12,000 km.',
-    },
-    {
-      id: 'rem-jup-spark', vehicleId: 'veh-tvs-jupiter', typeId: 'service-spark-plug-replacement',
-      dueDate: '', dueKm: 12000, everyMonths: 0, everyKm: 12000, status: 'open',
-      notes: 'Replace spark plug at 12,000 km.',
-    },
-    {
-      id: 'rem-jup-trans', vehicleId: 'veh-tvs-jupiter', typeId: 'service-transmission-oil',
-      dueDate: '', dueKm: 24000, everyMonths: 0, everyKm: 24000, status: 'open',
-      notes: 'Replace transmission oil every 24,000 km.',
-    },
-    {
-      id: 'rem-jup-cvt', vehicleId: 'veh-tvs-jupiter', typeId: 'service-drive-belt-cvt',
-      dueDate: '', dueKm: 24000, everyMonths: 0, everyKm: 24000, status: 'open',
-      notes: 'Inspect/replace drive belt & CVT every 24,000 km.',
-    },
-    {
-      id: 'rem-jup-weekly', vehicleId: 'veh-tvs-jupiter', typeId: 'service-tyre-pressure-safety-check',
-      dueDate: addDays(baseDate, 7), dueKm: 0, everyDays: 7, everyMonths: 0, everyKm: 0, status: 'open',
-      notes: 'Weekly routine: Check tyre pressure, brakes and lights.',
-    },
-    {
-      id: 'rem-jup-monthly', vehicleId: 'veh-tvs-jupiter', typeId: 'service-battery-replacement',
-      dueDate: addMonths(baseDate, 1), dueKm: 0, everyMonths: 1, everyKm: 0, status: 'open',
-      notes: 'Monthly routine: Check engine oil level and battery.',
-    },
-
-    // TVS Apache RTR 160 4V (2025)
-    {
-      id: 'rem-apa-chain', vehicleId: 'veh-tvs-apache', typeId: 'service-chain-cleaning-lubrication',
-      dueDate: '', dueKm: 500, everyMonths: 0, everyKm: 500, status: 'open',
-      notes: 'Clean and lubricate chain every 500 km.',
-    },
-    {
-      id: 'rem-apa-gen', vehicleId: 'veh-tvs-apache', typeId: 'service-general-servicing',
-      dueDate: addMonths(baseDate, 1), dueKm: 750, everyMonths: 3, everyKm: 3000, status: 'open',
-      notes: '1st service 500–750 km (1m), 2nd 2,500–3,000 km (3m), 3rd 5,000–6,000 km (6m), 4th 8,500–9,000 km (9m), 5th 11,500–12,000 km (12m), then every 3,000 km / 3m. Include brake inspection.',
-    },
-    {
-      id: 'rem-apa-oil', vehicleId: 'veh-tvs-apache', typeId: 'service-engine-oil-replacement',
-      dueDate: addMonths(baseDate, 6), dueKm: 6000, everyMonths: 6, everyKm: 6000, status: 'open',
-      notes: 'Major service & engine oil (combined with transmission oil) every 6,000 km / 6 months.',
-    },
-    {
-      id: 'rem-apa-air', vehicleId: 'veh-tvs-apache', typeId: 'service-air-filter-replacement',
-      dueDate: '', dueKm: 12000, everyMonths: 0, everyKm: 12000, status: 'open',
-      notes: 'Replace air filter at 12,000 km.',
-    },
-    {
-      id: 'rem-apa-spark', vehicleId: 'veh-tvs-apache', typeId: 'service-spark-plug-replacement',
-      dueDate: '', dueKm: 12000, everyMonths: 0, everyKm: 12000, status: 'open',
-      notes: 'Replace spark plug at 12,000 km.',
-    },
-    {
-      id: 'rem-apa-weekly', vehicleId: 'veh-tvs-apache', typeId: 'service-tyre-pressure-safety-check',
-      dueDate: addDays(baseDate, 7), dueKm: 0, everyDays: 7, everyMonths: 0, everyKm: 0, status: 'open',
-      notes: 'Weekly routine: Check tyre pressure, brakes and lights.',
-    },
-    {
-      id: 'rem-apa-monthly', vehicleId: 'veh-tvs-apache', typeId: 'service-battery-replacement',
-      dueDate: addMonths(baseDate, 1), dueKm: 0, everyMonths: 1, everyKm: 0, status: 'open',
-      notes: 'Monthly routine: Check engine oil level and battery.',
-    },
-  ];
-
-  return { vehicles, reminders };
+  // Schedules and component alerts are calculated dynamically by core/maintenance.ts from core/vehicleDb.ts
+  return { vehicles, reminders: [] };
 }
 
 export function seedData(): Data {

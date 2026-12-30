@@ -3,6 +3,7 @@ import { isDate } from './dates';
 import { saveSnapshot } from './db';
 import { emptyData, SCHEMA_VERSION, TABLES, type Data } from './types';
 import { generate, getData, update } from './store';
+import { consolidateVehicleData } from './vehicleConsolidate';
 
 export const makeBackup = (settings: object, data: Data = getData()) =>
   JSON.stringify({ app: 'life-os', schemaVersion: SCHEMA_VERSION, exportedAt: new Date().toISOString(), settings, data }, null, 2);
@@ -15,6 +16,11 @@ const migrations: Record<number, (d: any) => any> = {
     pucCerts: d.pucCerts ?? [],
     debts: d.debts ?? [],
     repayments: d.repayments ?? [],
+  }),
+  2: (d: any) => ({
+    ...d,
+    serviceEvents: d.serviceEvents ?? [],
+    componentRecords: d.componentRecords ?? [],
   }),
 };
 
@@ -37,6 +43,8 @@ const SHAPE: Record<keyof Data, Record<string, Check>> = {
     borrowingDate: 'date', startDate: 'date', monthlyAmount: 'num', nextDueDate: 'date', status: ['active', 'paid'],
   },
   repayments: { debtId: 'str', date: 'date', amount: 'num', principal: 'num', interest: 'num' },
+  serviceEvents: { vehicleId: 'str', date: 'date', odometer: 'num', serviceCenter: 'str', generalServiceCompleted: 'bool', cost: 'num', notes: 'str' },
+  componentRecords: { vehicleId: 'str', componentId: 'str', lastDate: 'date?' },
 };
 const ok = (v: unknown, c: Check) => Array.isArray(c) ? c.includes(v as string)
   : c === 'str' ? typeof v === 'string' : c === 'num' ? Number.isFinite(v) : c === 'bool' ? typeof v === 'boolean'
@@ -79,13 +87,13 @@ export async function snapshot(label: string) {
 export async function restore(incoming: Data, mode: 'replace' | 'merge') {
   await snapshot(mode === 'replace' ? 'Before replacing data' : 'Before merging a backup');
   update(d => {
-    if (mode === 'replace') return { ...incoming };
+    if (mode === 'replace') return consolidateVehicleData({ ...incoming });
     const out = { ...d } as any;
     for (const t of TABLES) {
       const have = new Set((d[t] as any[]).map(x => x.id));
       out[t] = [...(d[t] as any[]), ...(incoming[t] as any[]).filter(x => !have.has(x.id))];
     }
-    return out;
+    return consolidateVehicleData(out);
   });
   generate();
 }

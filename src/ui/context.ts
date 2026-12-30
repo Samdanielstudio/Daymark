@@ -14,6 +14,11 @@ export type Dialog =
   | { kind: 'activity'; categoryId?: string; id?: string }
   | { kind: 'odometer'; vehicleId?: string; id?: string }
   | { kind: 'puc'; vehicleId?: string; id?: string }
+  | { kind: 'service-event'; vehicleId: string; id?: string; prefillMilestoneId?: string; prefillComponents?: string[] }
+  | { kind: 'component-action'; vehicleId: string; componentId: string; name: string; defaultAction: string }
+  | { kind: 'defer-component'; vehicleId: string; componentId: string; name: string; suggestedKm?: number | null; suggestedDate?: string }
+  | { kind: 'variant-confirm'; vehicleId: string }
+  | { kind: 'maint-thresholds' }
   | { kind: 'debt'; id?: string }
   | { kind: 'repayment'; debtId?: string; id?: string }
   | { kind: 'profile' };

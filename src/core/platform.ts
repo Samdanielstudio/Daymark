@@ -1,6 +1,7 @@
 /** Browser features: saving files, notifications, calendar export. */
 import { addDays, diffDays, today } from './dates';
 import { itemsBetween } from './engine';
+import { evaluateAllVehicles } from './maintenance';
 import { getSettings, readLocal, writeLocal } from './settings';
 import { getData } from './store';
 import type { Data } from './types';
@@ -43,6 +44,47 @@ export function dueAlerts(data: Data, now = new Date()): Alert[] {
       detail: `${what} ${n < 0 ? `overdue by ${-n} day${n < -1 ? 's' : ''}` : n === 0 ? 'due today' : `due in ${n} day${n > 1 ? 's' : ''}`}`,
     });
   }
+  // Smart deduplicated alerts from the vehicle maintenance engine
+  const seenVehAlerts = new Set<string>();
+  const activeEngineTopics = new Set<string>();
+  for (const ev of evaluateAllVehicles(data, getSettings().maintThresholds)) {
+    if (ev.needsVariantConfirmation || ev.schedulePendingVerification) {
+      out.push({
+        key: `veh-verify-${ev.vehicle.id}`,
+        title: `${ev.vehicle.name}: Confirm variant`,
+        date: t,
+        route: 'vehicles',
+        detail: 'Verify exact model variant before activating maintenance schedule',
+      });
+      continue;
+    }
+    if (ev.nextService && ev.nextService.urgency !== 'good') {
+      const k = `svc-${ev.vehicle.id}-${ev.nextService.milestoneId}-${ev.nextService.dueKm ?? 'nk'}-${ev.nextService.dueDate || 'nd'}`;
+      if (!seenVehAlerts.has(k)) {
+        seenVehAlerts.add(k);
+        activeEngineTopics.add(`${ev.vehicle.id}|general`);
+        out.push({
+          key: k,
+          title: `${ev.vehicle.name}: ${ev.nextService.label}`,
+          date: ev.nextService.dueDate || t,
+          route: 'vehicles',
+          detail: ev.nextService.statusLabel + (ev.nextService.remainingKm !== null ? ` · ${ev.nextService.remainingKm < 0 ? `${Math.abs(ev.nextService.remainingKm).toLocaleString('en-IN')} km overdue` : `${ev.nextService.remainingKm.toLocaleString('en-IN')} km left`}` : ''),
+        });
+      }
+    }
+    for (const a of ev.alerts) {
+      if (seenVehAlerts.has(a.alertKey)) continue;
+      seenVehAlerts.add(a.alertKey);
+      activeEngineTopics.add(`${ev.vehicle.id}|${a.componentName.toLowerCase()}`);
+      out.push({
+        key: a.alertKey,
+        title: `${ev.vehicle.name}: ${a.componentName}`,
+        date: a.nextDueDate || t,
+        route: 'vehicles',
+        detail: `${a.actionLabel} · ${a.summaryText}`,
+      });
+    }
+  }
   for (const r of data.reminders) {
     if (r.status !== 'open') continue;
     const v = data.vehicles.find(x => x.id === r.vehicleId);
@@ -50,6 +92,12 @@ export function dueAlerts(data: Data, now = new Date()): Alert[] {
     const km = r.dueKm && v ? r.dueKm - v.odometer : Infinity;
     if (days > 14 && km > 500) continue;
     const name = data.categories.find(c => c.id === r.typeId)?.name ?? 'Maintenance';
+    const low = name.toLowerCase();
+    // Suppress duplicate manual/legacy reminder if the consolidated engine already alerts on this exact component/service
+    if (v && (
+      (low.includes('general') && activeEngineTopics.has(`${v.id}|general`)) ||
+      [...activeEngineTopics].some(topic => topic.startsWith(`${v.id}|`) && low.includes(topic.split('|')[1]))
+    )) continue;
     out.push({
       key: r.id, title: `${v?.name ?? 'Vehicle'}: ${name}`, date: r.dueDate || t, route: 'vehicles',
       detail: km <= 500 ? (km <= 0 ? `Overdue by ${-km} km` : `Due in ${km} km`) : days < 0 ? `Overdue by ${-days} days` : days === 0 ? 'Due today' : `Due in ${days} days`,

@@ -92,7 +92,10 @@ export async function pullFromCloud(force = false): Promise<'pulled' | 'empty' |
       emit({ syncing: false, error: '' });
       return 'current';
     }
-    const parsed = parseBackup(JSON.stringify({ app: 'life-os', schemaVersion: SCHEMA_VERSION, settings: row.settings || {}, data: row.data }));
+    const remoteData = row.data && typeof row.data === 'object'
+      ? { serviceEvents: [], componentRecords: [], odometerLogs: [], pucCerts: [], debts: [], repayments: [], ...row.data }
+      : row.data;
+    const parsed = parseBackup(JSON.stringify({ app: 'life-os', schemaVersion: SCHEMA_VERSION, settings: row.settings || {}, data: remoteData }));
     await snapshot('Before cloud sync');
     await restore(parsed.data, 'replace');
     const patch: Record<string, any> = { lastCloudSync: row.updated_at || new Date().toISOString() };

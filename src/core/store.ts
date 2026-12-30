@@ -5,6 +5,7 @@ import { openDb, readAll, writeDiff } from './db';
 import { seedData } from './defaults';
 import { missingItems } from './engine';
 import { emptyData, SCHEMA_VERSION, type Data, type Table } from './types';
+import { consolidateVehicleData } from './vehicleConsolidate';
 
 export interface State { data: Data; ready: boolean; persistent: boolean; error: string }
 let state: State = { data: emptyData(), ready: false, persistent: true, error: '' };
@@ -61,8 +62,11 @@ export async function init() {
   try {
     await openDb();
     const { data, initialised } = await readAll();
-    if (initialised) set({ data, ready: true });
-    else {
+    if (initialised) {
+      const consolidated = consolidateVehicleData(data);
+      set({ data: consolidated, ready: true });
+      if (consolidated !== data) persist(data, consolidated);
+    } else {
       set({ data: seedData(), ready: true });
       persist(emptyData(), state.data);
     }

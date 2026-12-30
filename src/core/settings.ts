@@ -1,8 +1,23 @@
 /** Lightweight preferences live in localStorage. */
 import { useSyncExternalStore } from 'react';
+export interface MaintThresholds {
+  upcomingKm: number;
+  upcomingDays: number;
+  dueSoonKm: number;
+  dueSoonDays: number;
+  forecastDays: number;
+}
+export const DEFAULT_MAINT_THRESHOLDS: MaintThresholds = {
+  upcomingKm: 500,
+  upcomingDays: 30,
+  dueSoonKm: 100,
+  dueSoonDays: 7,
+  forecastDays: 60,
+};
 export interface Settings {
   currency: string; notify: boolean; lastBackup: string; profileName: string;
   supabaseUrl: string; supabaseKey: string; syncKey: string; lastCloudSync: string;
+  maintThresholds?: MaintThresholds;
 }
 const KEY = 'life-os:settings';
 const read = <T>(k: string, fallback: T): T => { try { return JSON.parse(localStorage.getItem(k) || '') as T; } catch { return fallback; } };

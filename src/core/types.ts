@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 export type ID = string;
 export type ISODate = string; // YYYY-MM-DD, local calendar date
 export type Month = string;   // YYYY-MM
@@ -38,6 +38,49 @@ export interface Tx {
 export interface Vehicle {
   id: ID; name: string; reg: string; manufacturer?: string; model?: string; type: string;
   purchaseDate: ISODate; odometer: number; notes: string;
+  profileId?: string;
+  variant?: string;
+  modelYear?: string;
+  variantConfirmed?: boolean;
+  brakeVariant?: string;
+  lastServiceDate?: ISODate;
+  lastServiceOdometer?: number;
+}
+export interface ServiceEvent {
+  id: ID;
+  vehicleId: ID;
+  date: ISODate;
+  odometer: number;
+  serviceCenter: string;
+  generalServiceCompleted: boolean;
+  serviceMilestoneId?: string;
+  serviceMilestoneLabel?: string;
+  /** Exact backend component IDs confirmed as serviced/replaced/inspected during this event. */
+  completedComponents: string[];
+  /** Explicit action performed per componentId (e.g. 'replace', 'inspect', 'clean-lubricate'). */
+  componentActions?: Record<string, string>;
+  otherWork: string;
+  cost: number;
+  notes: string;
+}
+export interface ComponentHistoryEntry {
+  date: ISODate;
+  odometer: number;
+  action: string;
+  eventId?: ID;
+  cost?: number;
+  notes?: string;
+}
+export interface ComponentRecord {
+  /** Deterministic key: `${vehicleId}::${componentId}` */
+  id: ID;
+  vehicleId: ID;
+  componentId: string;
+  lastOdometer: number | null;
+  lastDate: ISODate;
+  deferredUntilDate?: ISODate;
+  deferredUntilKm?: number | null;
+  history: ComponentHistoryEntry[];
 }
 export interface Log {
   id: ID; vehicleId: ID; typeId: ID; date: ISODate; odometer: number; cost: number; litres: number;
@@ -70,14 +113,16 @@ export interface Data {
   categories: Category[]; activities: Activity[]; series: Series[]; items: Item[]; tx: Tx[];
   vehicles: Vehicle[]; logs: Log[]; reminders: Reminder[];
   odometerLogs: OdometerEntry[]; pucCerts: PucCert[]; debts: Debt[]; repayments: Repayment[];
+  serviceEvents: ServiceEvent[]; componentRecords: ComponentRecord[];
 }
 export type Table = keyof Data;
 export const TABLES: Table[] = [
   'categories', 'activities', 'series', 'items', 'tx', 'vehicles', 'logs', 'reminders',
-  'odometerLogs', 'pucCerts', 'debts', 'repayments',
+  'odometerLogs', 'pucCerts', 'debts', 'repayments', 'serviceEvents', 'componentRecords',
 ];
 export const emptyData = (): Data => ({
   categories: [], activities: [], series: [], items: [], tx: [],
   vehicles: [], logs: [], reminders: [],
   odometerLogs: [], pucCerts: [], debts: [], repayments: [],
+  serviceEvents: [], componentRecords: [],
 });
