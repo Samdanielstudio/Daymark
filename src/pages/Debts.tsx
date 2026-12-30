@@ -87,17 +87,21 @@ export function Debts() {
       </div>
 
       <Card title="Repayment history" action={<Button variant="quiet" onClick={() => ui.open({ kind: 'repayment', debtId: selected.id })}><LuPlus size={13} />Add</Button>}>
-        {reps.length ? <ul>{reps.map(r => <li key={r.id} className="border-b border-line last:border-0">
-          <button type="button" className="flex w-full items-center justify-between gap-3 py-2.5 text-left" onClick={() => ui.open({ kind: 'repayment', id: r.id })}>
-            <div className="min-w-0">
-              <div className="font-mono text-sm font-medium tabular-nums">{money(r.amount)}</div>
-              <div className="font-mono text-[11px] text-muted">
-                {fmtDate(r.date)} · Principal {money(r.principal)}{r.interest > 0 ? ` · Interest ${money(r.interest)}` : ''}{r.method ? ` · ${r.method}` : ''}{r.notes ? ` · ${r.notes}` : ''}
+        {reps.length ? <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">{reps.map(r => (
+          <article key={r.id} className="flex min-w-0 flex-col justify-between rounded-[2px] border border-line bg-bg/60 p-4 transition-colors hover:border-muted/60">
+            <button type="button" className="w-full text-left" onClick={() => ui.open({ kind: 'repayment', id: r.id })}>
+              <div className="flex items-start justify-between gap-2">
+                <span className="font-mono text-xl font-medium tabular-nums text-fg">{money(r.amount)}</span>
+                <Badge tone="good">Paid</Badge>
               </div>
-            </div>
-            <Badge tone="good">Paid</Badge>
-          </button>
-        </li>)}</ul>
+              <div className="mt-2 font-mono text-[11px] text-muted">{fmtDate(r.date)}{r.method ? ` · ${r.method}` : ''}</div>
+              <div className="mt-2 border-t border-line pt-2 font-mono text-[10px] text-muted">
+                Principal {money(r.principal)}{r.interest > 0 ? ` · Interest ${money(r.interest)}` : ''}
+              </div>
+              {r.notes && <p className="mt-1 truncate text-xs text-muted">{r.notes}</p>}
+            </button>
+          </article>
+        ))}</div>
           : <Empty action={<Button onClick={() => ui.open({ kind: 'repayment', debtId: selected.id })}>Record first repayment</Button>}>No repayments recorded yet.</Empty>}
       </Card>
     </div>;
@@ -138,48 +142,43 @@ export function Debts() {
       </Card>
     </div>
 
-    <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-12">
-      <Card title="Upcoming & overdue repayments" className="lg:col-span-5">
-        {upcomingDebts.length ? <ul>{upcomingDebts.map(d => {
-          const days = diffDays(t, d.nextDueDate);
-          return <li key={d.id} className="flex items-center justify-between gap-3 border-b border-line py-2.5 last:border-0">
+    <Card title="All debts & loans">
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">{debts.map(d => {
+        const pct = d.originalAmount > 0 ? Math.min(100, Math.round(((d.originalAmount - d.currentBalance) / d.originalAmount) * 100)) : 0;
+        const days = d.nextDueDate ? diffDays(t, d.nextDueDate) : null;
+        const late = d.status === 'active' && days !== null && days < 0;
+        return <article key={d.id} className={`flex min-w-0 flex-col justify-between rounded-[2px] border p-4 transition-colors ${late ? 'border-bad/50 bg-surface' : 'border-line bg-bg/60 hover:border-muted/60'}`}>
+          <div className="flex items-start justify-between gap-2">
             <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setSelectedId(d.id)}>
-              <div className="truncate text-sm font-medium">{d.name}</div>
-              <div className={days < 0 ? 'font-mono text-[11px] text-bad' : 'font-mono text-[11px] text-muted'}>
-                {days < 0 ? `Overdue by ${-days}d (${fmtDate(d.nextDueDate)})` : days === 0 ? 'Due today' : `Due ${fmtDate(d.nextDueDate)}`}
+              <div className="flex items-center gap-2">
+                <LuLandmark size={14} className="shrink-0 text-accent-strong" />
+                <span className="truncate text-sm font-medium text-fg">{d.name}</span>
+              </div>
+              <div className="mt-0.5 truncate font-mono text-[10px] uppercase tracking-wider text-muted">
+                {d.lender} · {d.interestType === 'interest-free' ? '0%' : `${d.interestRate}% p.a.`}
               </div>
             </button>
-            <span className="font-mono text-sm tabular-nums">{money(d.monthlyAmount)}</span>
-            <Button className="!min-h-8 !text-[10px]" onClick={() => ui.open({ kind: 'repayment', debtId: d.id })}>Pay</Button>
-          </li>;
-        })}</ul>
-          : <Empty>All registered debts are paid off.</Empty>}
-      </Card>
-
-      <Card title="All debts" className="lg:col-span-7">
-        <ul>{debts.map(d => {
-          const pct = d.originalAmount > 0 ? Math.min(100, Math.round(((d.originalAmount - d.currentBalance) / d.originalAmount) * 100)) : 0;
-          return <li key={d.id} className="border-b border-line last:border-0">
-            <button type="button" className="flex w-full items-center justify-between gap-4 py-3 text-left" onClick={() => setSelectedId(d.id)}>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <LuLandmark size={14} className="shrink-0 text-accent-strong" />
-                  <span className="truncate text-sm font-medium">{d.name}</span>
-                  <Badge tone={d.status === 'paid' ? 'good' : 'plain'}>{d.status === 'paid' ? 'Paid' : CAT_LABEL[d.category]}</Badge>
-                </div>
-                <div className="mt-1 font-mono text-[11px] text-muted">
-                  {d.lender} · {d.interestType === 'interest-free' ? '0%' : `${d.interestRate}%`} · {pct}% repaid
-                </div>
-                <div className="mt-2 max-w-xs"><Bar value={d.originalAmount - d.currentBalance} max={d.originalAmount || 1} /></div>
-              </div>
-              <div className="text-right">
-                <div className="font-mono text-sm font-medium tabular-nums">{money(d.currentBalance)}</div>
-                <div className="font-mono text-[10px] text-muted">of {money(d.originalAmount)}</div>
-              </div>
-            </button>
-          </li>;
-        })}</ul>
-      </Card>
-    </div>
+            <Badge tone={d.status === 'paid' ? 'good' : late ? 'bad' : 'plain'}>
+              {d.status === 'paid' ? 'Paid off' : late ? `Overdue ${-days!}d` : CAT_LABEL[d.category]}
+            </Badge>
+          </div>
+          <div className="mt-4 flex items-baseline justify-between gap-2 border-t border-line pt-3">
+            <span className="font-mono text-xl font-medium tabular-nums text-fg">{money(d.currentBalance)}</span>
+            <span className="font-mono text-[10px] text-muted">of {money(d.originalAmount)}</span>
+          </div>
+          <div className="mt-2.5">
+            <div className="mb-1 flex justify-between font-mono text-[10px] text-muted">
+              <span>{pct}% repaid</span>
+              <span>{d.status === 'paid' ? 'Completed' : `Due ${fmtDate(d.nextDueDate)}`}</span>
+            </div>
+            <Bar value={d.originalAmount - d.currentBalance} max={d.originalAmount || 1} />
+          </div>
+          <div className="mt-3 flex items-center justify-between gap-2">
+            <Button variant="quiet" className="!min-h-8 !text-[10px]" onClick={() => setSelectedId(d.id)}>Details</Button>
+            {d.status === 'active' && <Button variant="primary" className="!min-h-8 !text-[10px]" onClick={() => ui.open({ kind: 'repayment', debtId: d.id })}>Pay {money(d.monthlyAmount)}</Button>}
+          </div>
+        </article>;
+      })}</div>
+    </Card>
   </div>;
 }

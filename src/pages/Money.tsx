@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
 import { LuPencil, LuPlus } from 'react-icons/lu';
-import { fmtDate, fmtMonth, monthOf, today } from '../core/dates';
+import { Badge, Bar, Button, Card, cx, Empty, IconButton, Stat, Tabs } from '../ui/kit';
+import { diffDays, fmtDate, fmtMonth, monthOf, relDate, today } from '../core/dates';
+import * as A from '../core/actions';
 import { itemsInMonth, monthStats } from '../core/engine';
 import { money, useSettings } from '../core/settings';
 import { useStore } from '../core/store';
 import { useUI } from '../ui/context';
 import { catName, repeatLabel } from '../ui/dialogs';
-import { Bar, Button, Card, cx, Empty, IconButton, Stat, Tabs } from '../ui/kit';
-import { DueRow } from '../ui/rows';
+import type { Item } from '../core/types';
 import { Debts } from './Debts';
 import { Subscriptions } from './Subscriptions';
 import { CategoryList } from './Tasks';
@@ -31,6 +32,36 @@ export function Money({ initialTab = 'overview' }: { initialTab?: string }) {
   const history = data.items.filter(i => i.kind === 'bill' && i.status === 'done').sort((a, b) => (b.paidOn || '').localeCompare(a.paidOn || ''));
   const series = data.series.filter(x => x.kind === 'bill');
   const unpaid = [...carried, ...bills].filter(i => i.status === 'pending').reduce((n, i) => n + i.amount, 0);
+
+  const dueCard = (i: Item & { projected?: boolean }) => {
+    const paid = i.status === 'done';
+    const days = diffDays(t, i.date);
+    const late = !paid && i.status === 'pending' && days < 0;
+    return <article key={i.id} data-testid="due-row" className={cx(
+      'flex min-w-0 flex-col justify-between rounded-[2px] border p-4 transition-colors',
+      late ? 'border-bad/50 bg-surface' : 'border-line bg-bg/60 hover:border-muted/60',
+    )}>
+      <div className="flex items-start justify-between gap-2">
+        <button type="button" className="min-w-0 flex-1 text-left" onClick={() => ui.open({ kind: 'item', id: i.id, item: i })}>
+          <div className="truncate text-sm font-medium text-fg">{i.title}</div>
+          <div className="mt-0.5 truncate font-mono text-[10px] uppercase tracking-wider text-muted">{catName(data, i.categoryId)}{i.method ? ` · ${i.method}` : ''}</div>
+        </button>
+        <Badge tone={paid ? 'good' : late ? 'bad' : i.status === 'skipped' ? 'plain' : 'warn'}>
+          {paid ? 'Paid' : late ? 'Overdue' : i.status === 'skipped' ? 'Skipped' : 'Due'}
+        </Badge>
+      </div>
+      <div className="mt-4 flex items-baseline justify-between gap-2 border-t border-line pt-3">
+        <span className="font-mono text-xl font-medium tabular-nums text-fg">{money(paid ? i.paidAmount ?? i.amount : i.amount)}</span>
+        <span className={cx('font-mono text-[11px]', late ? 'text-bad' : 'text-muted')}>
+          {paid ? `Paid ${relDate(i.paidOn || i.date)}` : i.status === 'skipped' ? `Skipped · ${relDate(i.date)}` : relDate(i.date)}
+        </span>
+      </div>
+      <div className="mt-3 flex items-center justify-end gap-2">
+        {paid ? <Button variant="quiet" className="!min-h-8 !text-[10px]" onClick={() => A.setItemStatus(i, 'pending')}>Undo</Button>
+          : i.status === 'pending' && <Button variant="primary" className="!min-h-8 !text-[10px]" onClick={() => ui.open({ kind: 'pay', item: i })}>Mark paid</Button>}
+      </div>
+    </article>;
+  };
 
   return <div className="flex flex-col gap-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -68,20 +99,29 @@ export function Money({ initialTab = 'overview' }: { initialTab?: string }) {
       </div>
     </>}
     {tab === 'bills' && <>
-      {carried.length > 0 && <Card title="Unpaid from earlier months"><ul>{carried.map(i => <DueRow key={i.id} item={i} />)}</ul></Card>}
-      <Card title={`Due in ${fmtMonth(ui.month)}`}>{bills.length ? <ul>{bills.map(i => <DueRow key={i.id} item={i} />)}</ul> : <Empty>No bills due this month.</Empty>}</Card>
+      {carried.length > 0 && <Card title="Unpaid from earlier months"><div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">{carried.map(dueCard)}</div></Card>}
+      <Card title={`Due in ${fmtMonth(ui.month)}`}>{bills.length ? <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">{bills.map(dueCard)}</div> : <Empty>No bills due this month.</Empty>}</Card>
       <Card title="Your bills" action={<Button variant="quiet" onClick={() => ui.open({ kind: 'series', type: 'bill' })}><LuPlus />New bill</Button>}>
-        {series.length ? <ul>{series.map(b => <li key={b.id} className="flex items-center gap-3 border-b border-line py-2.5 last:border-0">
-          <div className="min-w-0 flex-1"><div className="truncate text-sm">{b.title}</div><div className="text-xs text-muted">{repeatLabel(b.rec)} · {catName(data, b.categoryId)}</div></div>
-          <span className="text-sm tabular-nums">{money(b.amount)}</span>
-          <IconButton label={`Edit ${b.title}`} onClick={() => ui.open({ kind: 'series', type: 'bill', id: b.id })}><LuPencil /></IconButton></li>)}</ul>
+        {series.length ? <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">{series.map(b => <article key={b.id} className="flex min-w-0 flex-col justify-between rounded-[2px] border border-line bg-bg/60 p-4 transition-colors hover:border-muted/60">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <div className="truncate text-sm font-medium text-fg">{b.title}</div>
+              <div className="mt-0.5 truncate font-mono text-[10px] uppercase tracking-wider text-muted">{repeatLabel(b.rec)} · {catName(data, b.categoryId)}</div>
+            </div>
+            <IconButton label={`Edit ${b.title}`} className="!size-8" onClick={() => ui.open({ kind: 'series', type: 'bill', id: b.id })}><LuPencil size={14} /></IconButton>
+          </div>
+          <div className="mt-4 flex items-baseline justify-between gap-2 border-t border-line pt-3">
+            <span className="font-mono text-xl font-medium tabular-nums text-fg">{money(b.amount)}</span>
+            {b.method && <span className="font-mono text-[10px] uppercase tracking-wider text-muted">{b.method}</span>}
+          </div>
+        </article>)}</div>
           : <Empty>Add rent, electricity, internet or any other bill.</Empty>}
       </Card>
     </>}
     {tab === 'subs' && <Subscriptions />}
     {tab === 'debts' && <Debts />}
     {tab === 'history' && <Card title="Bill payments, all months">
-      {history.length ? <ul>{history.map(i => <DueRow key={i.id} item={i} />)}</ul> : <Empty>Paid bills are kept here.</Empty>}
+      {history.length ? <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">{history.map(dueCard)}</div> : <Empty>Paid bills are kept here.</Empty>}
     </Card>}
     {tab === 'categories' && <><CategoryList kind="expense" title="Expense categories" /><CategoryList kind="income" title="Income categories" /></>}
   </div>;
