@@ -111,7 +111,7 @@ export function Vehicles() {
   const [tab, setTab] = useState<'overview' | 'fuel' | 'history' | 'odo' | 'puc' | 'insurance' | 'cats'>('overview');
   const [scope, setScope] = useState<'month' | 'year' | 'all'>('all');
   const [showRef, setShowRef] = useState(false);
-  const [checklistOpen, setChecklistOpen] = useState(true);
+  const [checklistOpen, setChecklistOpen] = useState(false);
   const [insFrom, setInsFrom] = useState('');
   const [insTill, setInsTill] = useState('');
   const [insNote, setInsNote] = useState('');
