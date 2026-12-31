@@ -197,6 +197,8 @@ export function LogCalculator() {
           key={s.id}
           type="button"
           onClick={() => { setActiveId(s.id); setRenaming(false); }}
+          onDoubleClick={() => { setActiveId(s.id); setRenameText(s.name); setRenaming(true); }}
+          title="Double-click to rename"
           className={cx(
             'min-h-8 rounded-[2px] border px-3 font-mono text-[11px] uppercase tracking-wider transition-colors',
             isOn ? 'border-accent bg-accent text-ink' : 'border-line bg-bg text-muted hover:text-fg',
@@ -219,7 +221,7 @@ export function LogCalculator() {
             <Button variant="primary" className="!min-h-8 !px-2 !text-[10px]" onClick={commitRename}>Save</Button>
           </>
         ) : (
-          <button type="button" aria-label="Rename sheet" onClick={startRename} className="p-1.5 text-muted hover:text-fg"><LuPencil size={13} /></button>
+          <Button variant="quiet" className="!min-h-8 !px-2 !text-[10px]" onClick={startRename} aria-label="Rename sheet"><LuPencil size={12} />Rename</Button>
         )}
         {sheets.length > 1 && (
           <button type="button" aria-label="Delete sheet" onClick={deleteActiveSheet} className="p-1.5 text-muted hover:text-bad"><LuTrash2 size={13} /></button>

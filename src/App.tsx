@@ -28,7 +28,7 @@ const MODULES = [
   { id: 'tasks', label: 'Home & personal', short: 'Tasks', icon: LuListChecks, page: Tasks, monthly: true },
   { id: 'money', label: 'Finance', short: 'Finance', icon: LuWallet, page: Money, monthly: true },
   { id: 'vehicles', label: 'Vehicles', short: 'Vehicles', icon: LuCar, page: Vehicles, monthly: true },
-  { id: 'logcalc', label: 'Log Calculator', short: 'Calc', icon: LuCalculator, page: LogCalculator, monthly: false },
+  { id: 'logcalc', label: 'Sheets', short: 'Sheets', icon: LuCalculator, page: LogCalculator, monthly: false },
   { id: 'calendar', label: 'Calendar', short: 'Cal', icon: LuCalendarDays, page: Calendar, monthly: true },
   { id: 'backup', label: 'Settings & backup', short: 'Settings', icon: LuSettings, page: Settings, monthly: false },
 ];
