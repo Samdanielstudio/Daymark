@@ -1,7 +1,15 @@
 {
   "name": "daymark", "version": "1.0.0", "private": true,
   "engines": { "node": ">=20" },
-  "scripts": { "build": "node build.mjs", "typecheck": "tsc -p tsconfig.json", "test": "python3 tests/e2e.py", "serve": "python3 -m http.server 8080 --directory dist/web" },
+  "scripts": { "build": "node build.mjs", "typecheck": "tsc -p tsconfig.json", "test": "python3 tests/e2e.py", "serve": "python3 -m http.server 8080 --directory dist/web", "desktop": "npm run build && electron .", "dist:win": "npm run build && electron-builder --win nsis" },
+  "main": "electron/main.cjs",
+  "build": {
+    "appId": "com.daymark.app",
+    "productName": "Daymark",
+    "directories": { "output": "release" },
+    "files": ["dist/web/**/*", "electron/**/*", "public/favicon.ico"],
+    "win": { "target": "nsis", "icon": "public/favicon.ico" }
+  },
   "dependencies": { "react": "19.2.8", "react-dom": "19.2.8", "react-icons": "5.7.0" },
   "devDependencies": { "esbuild": "0.28.2", "tailwindcss": "4.3.3", "typescript": "6.0.3" }
 }
