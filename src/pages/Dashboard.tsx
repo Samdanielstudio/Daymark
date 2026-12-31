@@ -131,6 +131,7 @@ export function Dashboard() {
   const items = itemsInMonth(data, ui.month);
   const tasks = items.filter(i => i.kind === 'task').sort((a, b) => Number(a.status === 'done') - Number(b.status === 'done') || a.date.localeCompare(b.date));
   const todays = tasks.filter(i => i.date === t);
+  const somedayTasks = data.items.filter(i => i.kind === 'task' && i.status === 'pending' && i.date === '9999-12-31');
   const overdue = data.items.filter(i => i.kind === 'task' && i.status === 'pending' && i.date < t).sort((a, b) => b.date.localeCompare(a.date));
   const upcoming7 = itemsBetween(data, addDays(t, 1), addDays(t, 7)).filter(i => i.kind === 'task' && i.status === 'pending').sort((a, b) => a.date.localeCompare(b.date));
   const doneRecent = data.items.filter(i => i.kind === 'task' && i.status === 'done').sort((a, b) => (b.doneAt || b.date).localeCompare(a.doneAt || a.date));
@@ -247,6 +248,12 @@ export function Dashboard() {
             <div className="mt-4 border-t border-line pt-3">
               <div className="mb-2 font-mono text-[10px] uppercase tracking-[0.14em] text-bad">Overdue ({overdue.length})</div>
               <ul>{overdue.slice(0, 5).map(i => <TaskRow key={i.id} item={i} data={data} />)}</ul>
+            </div>
+          )}
+          {current && somedayTasks.length > 0 && (
+            <div className="mt-4 border-t border-line pt-3">
+              <div className="mb-2 font-mono text-[10px] uppercase tracking-[0.14em] text-muted">Someday / No Date ({somedayTasks.length})</div>
+              <ul>{somedayTasks.slice(0, 5).map(i => <TaskRow key={i.id} item={i} data={data} showDate={false} />)}</ul>
             </div>
           )}
         </Card>;

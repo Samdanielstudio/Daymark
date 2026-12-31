@@ -33,7 +33,7 @@ function CompactTaskRow({ item, categoryLabel }: { item: Item & { projected?: bo
       <div className={cx('truncate text-sm', done && 'text-muted line-through', item.status === 'skipped' && 'text-muted')}>{item.title}</div>
       <div className="flex flex-wrap items-center gap-x-2 font-mono text-[10px] text-muted">
         {categoryLabel && <span>{categoryLabel}</span>}
-        <span className={late ? 'text-bad' : ''}>{item.date === today() ? 'Today' : fmtDate(item.date)}</span>
+        <span className={late ? 'text-bad' : ''}>{item.date === '9999-12-31' ? 'Someday' : item.date === today() ? 'Today' : item.date === addDays(today(), 1) ? 'Tomorrow' : fmtDate(item.date)}</span>
         {item.preferredTime && <span><LuClock className="mr-0.5 inline" size={10} />{item.preferredTime}</span>}
         {item.durationMinutes ? <span>{item.durationMinutes} min</span> : null}
         {item.rec !== 'none' && <LuRepeat size={10} aria-label="Repeating" />}
@@ -140,12 +140,16 @@ function ActivitiesView() {
 export function Tasks() {
   const { data } = useStore();
   const ui = useUI();
-  const [section, setSection] = useState<'today' | 'activities' | 'all' | 'repeating' | 'history'>('today');
+  const [section, setSection] = useState<'today' | 'tomorrow' | 'someday' | 'activities' | 'all' | 'repeating' | 'history'>('today');
   const [search, setSearch] = useState('');
   const t = today();
+  const tmr = addDays(t, 1);
 
   const todayItems = itemsBetween(data, t, t).filter(i => i.kind === 'task')
     .sort((a, b) => Number(a.status === 'done') - Number(b.status === 'done') || (a.preferredTime || '99:99').localeCompare(b.preferredTime || '99:99') || a.title.localeCompare(b.title));
+  const tomorrowItems = itemsBetween(data, tmr, tmr).filter(i => i.kind === 'task')
+    .sort((a, b) => Number(a.status === 'done') - Number(b.status === 'done') || (a.preferredTime || '99:99').localeCompare(b.preferredTime || '99:99') || a.title.localeCompare(b.title));
+  const somedayItems = data.items.filter(i => i.kind === 'task' && i.status === 'pending' && i.date === '9999-12-31');
   const allMonth = itemsInMonth(data, ui.month).filter(i => i.kind === 'task');
   const series = data.series.filter(s => s.kind === 'task' && s.rec.freq !== 'none');
   const doneHistory = data.items.filter(i => i.kind === 'task' && i.status === 'done').sort((a, b) => (b.doneAt || b.date).localeCompare(a.doneAt || a.date));
@@ -155,15 +159,17 @@ export function Tasks() {
   const tPct = todayItems.length ? Math.round((tDone / todayItems.length) * 100) : 0;
 
   const q = search.trim().toLowerCase();
-  const shownToday = q
-    ? todayItems.filter(i => i.title.toLowerCase().includes(q) || catName(data, i.categoryId).toLowerCase().includes(q))
-    : todayItems;
+  const match = (i: Item) => !q || i.title.toLowerCase().includes(q) || catName(data, i.categoryId).toLowerCase().includes(q);
+  const shownToday = todayItems.filter(match);
+  const shownTomorrow = tomorrowItems.filter(match);
+  const shownSomeday = somedayItems.filter(match);
+  const defaultAddDate = section === 'tomorrow' ? tmr : section === 'someday' ? '9999-12-31' : t;
 
   return <div className="flex flex-col gap-3">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted">Tasks · {fmtDate(t)}</div>
-      <Button variant="primary" onClick={() => ui.open({ kind: 'series', type: 'task', prefill: { start: t } })}>
-        <LuPlus size={14} />Add Task
+      <Button variant="primary" onClick={() => ui.open({ kind: 'series', type: 'task', prefill: section === 'someday' ? { someday: true, start: '9999-12-31' } : { start: defaultAddDate } })}>
+        <LuPlus size={14} />{section === 'tomorrow' ? 'Add for Tomorrow' : section === 'someday' ? 'Add Someday Task' : 'Add Task'}
       </Button>
     </div>
 
@@ -190,6 +196,8 @@ export function Tasks() {
       </div>
       <div className="flex flex-wrap gap-1.5">
         <Button variant={section === 'today' ? 'primary' : 'quiet'} className="!min-h-8 !px-2.5 !text-[10px]" onClick={() => setSection('today')}>Today ({todayItems.length})</Button>
+        <Button variant={section === 'tomorrow' ? 'primary' : 'quiet'} className="!min-h-8 !px-2.5 !text-[10px]" onClick={() => setSection('tomorrow')}>Tomorrow ({tomorrowItems.length})</Button>
+        <Button variant={section === 'someday' ? 'primary' : 'quiet'} className="!min-h-8 !px-2.5 !text-[10px]" onClick={() => setSection('someday')}>Someday ({somedayItems.length})</Button>
         <Button variant={section === 'activities' ? 'primary' : 'quiet'} className="!min-h-8 !px-2.5 !text-[10px]" onClick={() => setSection('activities')}><LuCalendarDays size={12} />Schedule</Button>
         <Button variant={section === 'all' ? 'primary' : 'quiet'} className="!min-h-8 !px-2.5 !text-[10px]" onClick={() => setSection('all')}>All</Button>
         <Button variant={section === 'repeating' ? 'primary' : 'quiet'} className="!min-h-8 !px-2.5 !text-[10px]" onClick={() => setSection('repeating')}><LuRepeat size={12} />Repeating ({series.length})</Button>
@@ -205,6 +213,11 @@ export function Tasks() {
               {q ? 'No tasks match your filter.' : 'No tasks scheduled for today.'}
             </Empty>}
       </Card>
+      {shownSomeday.length > 0 && (
+        <Card title={`Someday · No date (${shownSomeday.length})`}>
+          <ul>{shownSomeday.map(i => <CompactTaskRow key={i.id} item={i} categoryLabel={catName(data, i.categoryId)} />)}</ul>
+        </Card>
+      )}
       {(() => {
         const unscheduled = series.filter(s => s.status === 'active' && s.rec.freq === 'multi_weekly' && !s.rec.weekdays?.length);
         if (!unscheduled.length) return null;
@@ -219,6 +232,22 @@ export function Tasks() {
         </Card>;
       })()}
     </>}
+
+    {section === 'tomorrow' && <Card title={`Tomorrow's tasks · ${fmtDate(tmr)} (${shownTomorrow.length})`}>
+      {shownTomorrow.length
+        ? <ul>{shownTomorrow.map(i => <CompactTaskRow key={i.id} item={i} categoryLabel={catName(data, i.categoryId)} />)}</ul>
+        : <Empty action={<Button onClick={() => ui.open({ kind: 'series', type: 'task', prefill: { start: tmr } })}>Add for tomorrow</Button>}>
+            {q ? 'No tasks match your filter.' : 'No tasks scheduled for tomorrow.'}
+          </Empty>}
+    </Card>}
+
+    {section === 'someday' && <Card title={`Someday · Unspecified date (${shownSomeday.length})`}>
+      {shownSomeday.length
+        ? <ul>{shownSomeday.map(i => <CompactTaskRow key={i.id} item={i} categoryLabel={catName(data, i.categoryId)} />)}</ul>
+        : <Empty action={<Button onClick={() => ui.open({ kind: 'series', type: 'task', prefill: { someday: true, start: '9999-12-31' } })}>Add someday task</Button>}>
+            {q ? 'No tasks match your filter.' : 'Add tasks you want to do eventually with no fixed due date.'}
+          </Empty>}
+    </Card>}
 
     {section === 'activities' && <ActivitiesView />}
 

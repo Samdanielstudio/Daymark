@@ -76,10 +76,11 @@ function SeriesDialog({ d, data, onClose }: { d: Extract<Dialog, { kind: 'series
     weekdays: s.rec.weekdays ?? [], count: String(s.rec.count ?? 2),
     monthDaysText: s.rec.monthDays?.length ? s.rec.monthDays.join(', ') : '',
     until: s.rec.until ?? '',
+    someday: s.start === '9999-12-31',
     preferredTime: s.preferredTime ?? '', durationMinutes: s.durationMinutes ?? '', assignedTo: s.assignedTo ?? '',
   } : {
     ...A.blankDetails(), start: today(), freq: type === 'task' ? 'none' : 'monthly', interval: 2, unit: 'day',
-    weekdays: [], count: '2', monthDaysText: '', until: '', status: 'active',
+    weekdays: [], count: '2', monthDaysText: '', until: '', status: 'active', someday: false,
     preferredTime: '', durationMinutes: '', assignedTo: '',
     categoryId: type === 'task' ? firstCat('task', 'task-other') : firstCat('expense', type === 'sub' ? 'expense-subscriptions' : 'expense-utilities'),
     amount: '', remind: type !== 'task', remindDays: type === 'task' ? 0 : 3, ...d.prefill,
@@ -89,7 +90,8 @@ function SeriesDialog({ d, data, onClose }: { d: Extract<Dialog, { kind: 'series
     title,
     catField(data, 'categoryId', 'Category', 'task', s?.categoryId),
     catField(data, 'typeId', 'Task type', 'type', s?.typeId, 'No type'),
-    { key: 'start', label: 'Start / due date', type: 'date', required: true, half: true },
+    { key: 'someday', label: 'No specific date (Someday)', type: 'checkbox', show: v => v.freq === 'none' },
+    { key: 'start', label: 'Start / due date', type: 'date', required: true, half: true, show: v => !v.someday },
     { key: 'preferredTime', label: 'Preferred time', type: 'time', half: true },
     PRIORITY,
     { key: 'durationMinutes', label: 'Duration (min)', type: 'number', half: true, placeholder: 'e.g. 30' },
@@ -122,7 +124,8 @@ function SeriesDialog({ d, data, onClose }: { d: Extract<Dialog, { kind: 'series
   }
   const shownStart = initial.start;
   const save = (v: any) => {
-    const { freq, interval, unit, weekdays, until, count, monthDaysText, durationMinutes, ...rest } = v;
+    const { freq, interval, unit, weekdays, until, count, monthDaysText, durationMinutes, someday, ...rest } = v;
+    const effectiveStart = freq === 'none' && someday ? '9999-12-31' : v.start;
     const parsedMonthDays = typeof monthDaysText === 'string'
       ? [...new Set(monthDaysText.split(/[\s,]+/).map(Number).filter(n => Number.isInteger(n) && n >= 1 && n <= 31))].sort((a, b) => a - b)
       : [];
@@ -138,8 +141,8 @@ function SeriesDialog({ d, data, onClose }: { d: Extract<Dialog, { kind: 'series
       durationMinutes: durationMinutes ? Math.floor(num(durationMinutes)) : undefined,
       preferredTime: v.preferredTime || undefined,
       assignedTo: v.assignedTo?.trim() || undefined,
-      createdAt: s?.createdAt ?? new Date().toISOString(), from: s?.from ?? v.start,
-      start: s && v.start === shownStart ? s.start : v.start,
+      createdAt: s?.createdAt ?? new Date().toISOString(), from: s?.from ?? effectiveStart,
+      start: s && effectiveStart === shownStart ? s.start : effectiveStart,
     };
     if (s && s.status !== series.status) {
       // apply field edits first, then the status change with its own rules
