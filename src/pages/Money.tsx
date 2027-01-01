@@ -24,6 +24,7 @@ export function Money({ initialTab = 'overview' }: { initialTab?: string }) {
   const t = today();
   const tx = data.tx.filter(x => monthOf(x.date) === ui.month).sort((a, b) => b.date.localeCompare(a.date));
   const shownTx = txFilter === 'all' ? tx : tx.filter(x => x.type === txFilter);
+  const availableBalance = data.tx.reduce((n, x) => n + (x.type === 'income' ? x.amount : -x.amount), 0);
   const byCategory = new Map<string, number>();
   tx.filter(x => x.type === 'expense').forEach(x => byCategory.set(x.categoryId, (byCategory.get(x.categoryId) || 0) + x.amount));
   const ranked = [...byCategory].sort((a, b) => b[1] - a[1]);
@@ -111,9 +112,11 @@ export function Money({ initialTab = 'overview' }: { initialTab?: string }) {
       })}
     </div>
     {tab === 'overview' && <>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Income" value={money(s.income)} tone="good" /><Stat label="Spent" value={money(s.expenses)} />
-        <Stat label="Balance" value={money(s.income - s.expenses)} tone={s.income - s.expenses < 0 ? 'bad' : ''} />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <Stat variant="accent" label="Available balance" value={money(availableBalance)} hint="Carried over, all months" />
+        <Stat label="Income" value={money(s.income)} tone="good" hint={fmtMonth(ui.month, true)} />
+        <Stat label="Spent" value={money(s.expenses)} hint={fmtMonth(ui.month, true)} />
+        <Stat label="Month balance" value={money(s.income - s.expenses)} tone={s.income - s.expenses < 0 ? 'bad' : ''} hint={fmtMonth(ui.month, true)} />
         <Stat label="Bills still to pay" value={money(unpaid)} />
       </div>
       <div className="grid items-start gap-4 lg:grid-cols-5">
